@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+.ruff_cache/
+*.db
+*.db-wal
+*.db-shm
+# Playwright MCP scratch output when driving the UI.
+.playwright-mcp/
+*.png
+!sijil/web/icon.png
+# The README's pictures, made over a made-up notebook by tools/demo_shots.mjs.
+!assets/screenshots/*.png
+# Private to the author: notes for Claude Code sessions and the design docs,
+# versioned in a side repo (.private.git), never in the public history.
+/CLAUDE.md
+/CLAUDE.local.md
+/docs/
+/.mcp.json
+/.private-check.py
+/.private.git/

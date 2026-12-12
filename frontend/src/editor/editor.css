@@ -1,0 +1,87 @@
+/* CodeMirror 6, themed from the app's own colour roles - so both themes
+   hold without a second theme. Scoped under `.sj-editor`. */
+
+.sj-editor { position: relative; min-height: 0; }
+.sj-editor .cm-editor {
+  position: absolute; inset: 0;
+  height: 100%;
+  background: rgb(var(--surface-1));
+  color: rgb(var(--text-1));
+  font-size: var(--ed-font, 13px);
+}
+.sj-editor .cm-editor.cm-focused { outline: none; }
+.sj-editor .cm-scroller {
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  line-height: 1.6;
+  /* Room for the vertical bar whether it shows or not. Without it, the Enter
+     that makes a note taller than its pane brings the bar in, the text
+     narrows by its width, and a long line wraps one word earlier - text the
+     user did not touch jumps. (CodeMirror 5 needed a custom scrollbar model
+     for this; one property does it now.) */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line-2)) transparent;
+}
+.sj-editor .cm-content { padding: 14px 0; caret-color: rgb(var(--accent)); }
+.sj-editor .cm-line { padding: 0 18px 0 14px; }
+.sj-editor .cm-gutters {
+  background: rgb(var(--surface-0));
+  border-right: 1px solid rgb(var(--line));
+  color: rgb(var(--text-4));
+}
+.sj-editor .cm-lineNumbers .cm-gutterElement { padding: 0 10px 0 12px; font-size: .88em; }
+.sj-editor .cm-activeLine { background: rgb(var(--surface-3) / .45); }
+.sj-editor .cm-activeLineGutter { background: transparent; color: rgb(var(--text-2)); }
+.sj-editor .cm-cursor, .sj-editor .cm-dropCursor { border-left: 2px solid rgb(var(--accent)); }
+.sj-editor .cm-selectionBackground { background: rgb(var(--accent) / .18) !important; }
+.sj-editor .cm-focused .cm-selectionBackground { background: rgb(var(--accent) / .3) !important; }
+.sj-editor .cm-content ::selection { background: rgb(var(--accent) / .3); }
+.sj-editor .cm-placeholder { color: rgb(var(--text-4)); }
+
+/* Every match of a search, the one you are on, and every other copy of what
+   is selected - three different things, three different looks. */
+.sj-editor .cm-findhit { background: rgb(var(--c-amber) / .28); border-radius: 2px; }
+.sj-editor .cm-findcur { background: rgb(var(--c-amber)); color: rgb(var(--on-accent)); border-radius: 2px; }
+.sj-editor .cm-selectionMatch { background: rgb(var(--c-sky) / .22); box-shadow: 0 0 0 1px rgb(var(--c-sky) / .35); border-radius: 2px; }
+.sj-editor .cm-matchingBracket { background: rgb(var(--accent) / .22); outline: none; }
+
+/* A note being edited as prose: a calmer line height, and - unless it
+   fills the pane - the reading column's width, centred. The scrollbar stays
+   at the pane's edge; only the text is held in. */
+.sj-editor.is-prose .cm-scroller { line-height: 1.75; }
+.sj-editor.is-prose .cm-content { padding: 22px 0 120px; }
+.sj-editor.is-prose .cm-line { padding: 0 40px; }
+/* Margins (`note_margins`): the room either side of the text. None keeps a
+   hair's breadth, so the caret at the start of a line is not under the
+   gutter's border. */
+.sj-editor.is-prose.margins-compact .cm-line { padding: 0 14px; }
+.sj-editor.is-prose.margins-none .cm-line { padding: 0 3px; }
+.sj-editor.is-prose.margins-none .cm-lineNumbers .cm-gutterElement { padding-right: 6px; }
+.sj-editor.is-prose.is-column .cm-content { max-width: var(--read-w); margin-inline: auto; width: 100%; }
+.sj-editor.is-prose.is-column.has-gutter .cm-content { margin-inline: 0; }
+
+/* Read-only reader (the Scratchpad): no caret, no active line. */
+.sj-editor.is-readonly .cm-cursor { display: none; }
+.sj-editor.is-readonly .cm-activeLine { background: transparent; }
+.sj-editor.is-readonly .cm-editor { background: rgb(var(--surface-1)); }
+
+/* Word completion (3.9): the words already in the note, under the caret.
+   Opaque like every floating surface; specific enough to beat CodeMirror's
+   own tooltip theme, which is injected after this file. */
+.sj-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete {
+  background: rgb(var(--surface-2));
+  border: 1px solid rgb(var(--line-2));
+  border-radius: 9px;
+  padding: 4px;
+  box-shadow: 0 12px 30px -12px rgb(0 0 0 / calc(var(--shadow-strength) + .1));
+}
+.sj-editor .cm-editor .cm-tooltip-autocomplete > ul {
+  font-family: inherit; font-size: 12.5px; max-height: 15em; min-width: 140px;
+}
+.sj-editor .cm-editor .cm-tooltip-autocomplete > ul > li {
+  padding: 3px 9px; border-radius: 6px; line-height: 1.5; color: rgb(var(--text-2));
+}
+.sj-editor .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: rgb(var(--accent) / .16); color: rgb(var(--text-1));
+}
+.sj-editor .cm-editor .cm-completionMatchedText { text-decoration: none; font-weight: 650; color: rgb(var(--text-1)); }

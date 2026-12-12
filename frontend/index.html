@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sijil</title>
+<link rel="icon" href="/app/icon.png" type="image/png">
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+<!-- The launch screen: plain markup, so it is up from the first paint - before
+     any script - in the theme the server already put on <html>. `splash.ts`
+     drives it from the sync's progress and takes it down. -->
+<div id="splash" class="splash">
+  <div class="splash-card">
+    <img src="/app/icon.png" alt="" class="splash-mark" draggable="false">
+    <div class="splash-name">Sijil</div>
+    <div class="splash-version" data-splash="version"></div>
+    <div class="splash-bar"><span data-splash="bar" style="width:4%"></span></div>
+    <div class="splash-status" data-splash="status">Opening your notebook</div>
+    <div class="splash-detail" data-splash="detail"></div>
+    <button class="splash-skip" data-splash="skip" hidden>Open now · keep syncing in the background</button>
+  </div>
+</div>
+<div id="app"></div>
+</body>
+</html>

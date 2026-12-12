@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Sijil is a Windows desktop app (WebView2, the Windows clipboard and
+    # spell checker), so it is tested on Windows.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up uv and Python
+        # setup-uv publishes no moving major tag: pinned by commit.
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Lint (ruff)
+        run: uvx ruff check sijil main.py tools tests --select F,E9
+
+      - name: Install frontend packages
+        working-directory: frontend
+        run: npm ci
+
+      - name: Type-check the frontend (svelte-check)
+        working-directory: frontend
+        run: npx svelte-check --tsconfig ./tsconfig.app.json
+
+      - name: Tests (pytest)
+        run: uv run --locked pytest

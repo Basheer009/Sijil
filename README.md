@@ -1,0 +1,178 @@
+# Sijil
+
+**Claude Code deletes your sessions after 30 days. Sijil keeps them, searchable.**
+
+![Sijil: a project's sessions, a search across everything, a note](assets/sijil.gif)
+
+A desktop notebook for Claude Code on Windows. Sijil reads the logs Claude Code
+writes to `~/.claude` and files every turn (your prompt, the answer, the
+commands it ran, the agents it launched) under its project, so the record
+fills itself and outlives the cleanup. Next to it you keep what is yours:
+notes, todos, commands worth running again, pictures.
+
+It runs on your machine: one SQLite file you own, no account, no cloud.
+Windows 10 and 11.
+
+## Install
+
+1. Download `Sijil-<version>-windows.zip` from [Releases](../../releases).
+2. Unpack it anywhere and run `Sijil.exe`. Keep `SijilMCP.exe` beside it.
+3. The exe is not signed yet, so Windows SmartScreen may ask the first time:
+   *More info* › *Run anyway*.
+
+The first launch finds the projects you have used Claude Code in and files
+their sessions. Claude Code does not need to be running, and Sijil only reads
+its files.
+
+**From source** (needs [uv](https://docs.astral.sh/uv/) and Node.js):
+
+```bat
+run.bat                              :: creates .venv, builds the frontend, starts Sijil
+build.bat                            :: dist\Sijil.exe, and dist\SijilMCP.exe beside it
+```
+
+## What it does
+
+The notebook is split by **who wrote it**.
+
+| Tab | Written by | What it holds |
+|---|---|---|
+| **Sessions** | Claude | every turn, newest first, by session: prompt, answer, commands with their output, agents with their reports. Never edited; copy any of it into a note or a todo |
+| **Docs** | the project | its own markdown as a tree and, behind a switch, the memory Claude keeps about it. Read off disk, stored nowhere |
+| **Notes** | you | text or Markdown in folders, in a real editor: find and replace, line numbers, word completion |
+| **Todos** | you | several lines each, linked to the notes and answers that explain them |
+| **Commands** | you | a command line or a file, with the folder it runs in; *Run* opens a terminal |
+| **Media** | you | screenshots and pictures: pasted, dropped, or shown to Claude in a prompt |
+| **Scratchpad** | Claude, as files | what each session left in its scratchpad, to read and keep before Windows clears it |
+| **claude-mem** | the claude-mem plugin | its summaries and observations, if you use it |
+
+Each project has these tabs, and any of them can be hidden, everywhere or for
+one project. **General** holds what belongs to no project. A project can have
+a window of its own.
+
+Around them:
+
+- **Search everywhere** (`Ctrl`+`Shift`+`F`): sessions, notes, todos,
+  pictures, docs and memory of every project at once, in English and Arabic,
+  with `"phrases"` and `-exclusions`.
+- **Dashboard** (`D`): the sessions open now, the week against the last one,
+  open todos, the commands you run most.
+- **Claude Code's settings** (Settings › Claude Code): model, context size,
+  MCP servers, plugins, skills and agents, for every project or for one, each
+  explained in plain words. What changed and when, with a way back. And a
+  clean-up of folders that are gone, one at a time, showing what is kept about
+  each before you choose what to delete.
+- **Claude can use it too.** Over MCP a session can search and read your
+  notes, todos and past sessions, and add its own ([below](#claude-using-sijil-mcp)).
+- **AI on request**, off until you switch it on: titles, related notes, todos
+  from a text, questions about an answer. Asked of your own Claude Code or of a
+  local model through Ollama.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Sessions](assets/screenshots/sessions-light.png) | ![Search everywhere](assets/screenshots/search-light.png) |
+| **Sessions**: every turn of a project, with the commands Claude ran | **Search everywhere**: sessions, notes, todos and docs at once |
+| ![Notes](assets/screenshots/notes-light.png) | ![Dashboard](assets/screenshots/dashboard-light.png) |
+| **Notes**: text or Markdown, in a real editor | **Dashboard**: what is open now, this week against the last |
+| ![Claude Code's settings](assets/screenshots/claude-settings-light.png) | ![Clean up](assets/screenshots/cleanup-light.png) |
+| **Claude Code's settings**, each in plain words | **Clean up** folders that are gone, one part at a time |
+
+In the dark theme: [Sessions](assets/screenshots/sessions-dark.png) ·
+[Search](assets/screenshots/search-dark.png) · [Notes](assets/screenshots/notes-dark.png) ·
+[Dashboard](assets/screenshots/dashboard-dark.png) ·
+[Claude Code's settings](assets/screenshots/claude-settings-dark.png) ·
+[Clean up](assets/screenshots/cleanup-dark.png). The pictures come from a made-up
+notebook (`tools/demo_notebook.py`).
+
+## Your data
+
+Everything is in **`%APPDATA%\Sijil`**:
+
+| | |
+|---|---|
+| `sijil.db` | the notebook |
+| `sijil-steps.db` | the commands Claude ran and their output; Settings › Backups can empty it |
+| `media\`, `scratchpad\` | pictures, and the scratchpad files you kept |
+| `backups\` | a snapshot of the notebook at every launch, ten kept |
+
+Put a `sijil.db` beside `Sijil.exe` and it keeps everything in that folder
+instead (portable). *Export* writes a project out as plain files.
+
+**What leaves your machine:** nothing, unless you switch AI on. Then the text
+you ask about goes to your own Claude Code, or to the Ollama you point it at.
+There is no telemetry.
+
+**What Sijil writes outside its folder:** the session logs are only read.
+Claude Code's settings change when you change one in Settings, one value at a
+time with a copy of the file kept first. Clean up deletes what you tick, after
+asking.
+
+## Claude using Sijil (MCP)
+
+**SijilMCP** is an MCP server Claude Code starts with each session. Through it
+a session can:
+
+- **search** the project's notes, todos and past sessions, and **read** any of
+  them in full;
+- list the **latest sessions**, the **notes** and the **todos**;
+- read **any project's docs** and its **Claude memory** ("look at how we did
+  this in the other project");
+- **write a note**, **add a todo**, **finish a todo**.
+
+The project is the folder the session runs in. What Claude writes is marked as
+Claude's, and it can never change a note of yours. Each tool has a switch, and
+every call is in a log you can read.
+
+**To set it up:** Settings › Sijil in Claude › *Connect*, then start a new
+Claude Code session; `/mcp` lists it as `sijil`. Connect runs this, which you
+can also run yourself:
+
+```bat
+claude mcp add --scope user sijil -- "<folder of Sijil.exe>\SijilMCP.exe" --data "%APPDATA%\Sijil"
+```
+
+Sijil has to be open, or in the tray (*Keep Sijil running*, Settings ›
+General): SijilMCP never opens the notebook itself, it asks the running Sijil.
+
+## Keyboard
+
+| Key | |
+|---|---|
+| `Ctrl` `K` | jump to a project, or run any command |
+| `Ctrl` `Shift` `F` | search everywhere |
+| `/` or `Ctrl` `F` | search this tab; `Enter` and `F3` step through the matches |
+| `1` – `9`, `Ctrl` `Tab` | the tabs, as they stand in the bar |
+| `Ctrl` `V` | capture what you copied, from anywhere |
+| `N` | a new note (on Todos, a todo) |
+| `E` | edit the open note; `Esc` to read it again |
+| `↑` `↓` `←` `→` | walk the list on Notes, Docs and Scratchpad |
+| `R` | read this project's new sessions |
+| `D` / `Ctrl` `D` | the Dashboard of this project / of all |
+| `M` | docs and memory of every project |
+| `Ctrl` `Shift` `N` | this project in a window of its own |
+| `Ctrl` `B` | fold the sidebar |
+
+## Built with
+
+Python (FastAPI, pywebview) over SQLite, and a Svelte 5 + TypeScript frontend,
+in a native WebView2 window.
+
+```bat
+uv run python main.py --no-window    :: server only: open the printed URL in a browser
+uv run python main.py --debug        :: the window, with devtools
+cd frontend && npm run build         :: after a change to the frontend
+```
+
+Set `SIJIL_DATA_DIR` to a throwaway folder before trying a change, so your own
+notebook is never the test. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest:
+how the code fits together, the tests, and what a change should check.
+
+## Licence
+
+MIT - see [LICENSE](LICENSE). The libraries Sijil bundles keep their own
+licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Sijil is an independent project, not made or endorsed by Anthropic. Claude and
+Claude Code are Anthropic's.
