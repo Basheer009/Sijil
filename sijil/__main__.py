@@ -283,10 +283,45 @@ def finish_menu(window: Any, command_id: Optional[int]) -> bool:
     return True
 
 
-def free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+def free_port() -> Optional[int]:
+    """A port on 127.0.0.1 for the server, or None when Windows gives none.
+
+    Windows' own pick first. On some machines that bind is refused with
+    WSAEACCES (10013, a stranger's first launch of 3.16.0 died on it): the
+    dynamic range can be reserved in blocks (Hyper-V, WSL, Docker), or a
+    firewall, antivirus or VPN filters the program. Ports of our own, below
+    the dynamic range, get past the first."""
+    import random
+
+    tries = [0] + random.sample(range(20000, 48000), 20)
+    for port in tries:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.bind(("127.0.0.1", port))
+                return int(sock.getsockname()[1])
+        except OSError:
+            continue
+    return None
+
+
+NO_SERVER = (
+    "Sijil could not start.\n\n"
+    "Its window talks to a small server Sijil runs on this computer "
+    "(127.0.0.1 - nothing leaves the computer), and Windows refused it a "
+    "network port.\n\n"
+    "A firewall, antivirus or VPN usually does this. Allow Sijil.exe in it, "
+    "then start Sijil again.\n\n"
+    "If that does not help, run  netsh winsock reset  in a terminal opened "
+    "as administrator, and restart Windows.")
+
+
+def tell_failure(text: str, windowed: bool) -> None:
+    """Say why Sijil stops. The windowed exe has no console, so a print
+    reaches nobody: a message box there."""
+    print(f"Sijil: {text}", file=sys.stderr)
+    if windowed and sys.platform == "win32":
+        with contextlib.suppress(Exception):
+            ctypes.windll.user32.MessageBoxW(None, text, "Sijil", 0x10)  # MB_ICONERROR
 
 
 def window_geometry(width: int = 1500, height: int = 950) -> tuple[int, int, int, int]:
@@ -937,11 +972,15 @@ def main(argv: Optional[list[str]] = None) -> int:
                      wake=None if args.no_window else wake, on_settings=on_settings,
                      instance_token=lambda: token.get("value", ""), told=told)
     port = args.port or free_port()
+    if not port:
+        tell_failure(NO_SERVER, not args.no_window)
+        tray.stop()
+        return 1
     server = ServerThread(app, port)
     server.start()
 
     if not server.wait_until_ready():
-        print("Sijil: the local server failed to start.", file=sys.stderr)
+        tell_failure(NO_SERVER, not args.no_window)
         tray.stop()
         return 1
 

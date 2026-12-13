@@ -14,6 +14,21 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "3.16.1",
+        "date": "2026-12-13",
+        "title": "Starts where Windows guards its ports",
+        "sections": [
+            {"heading": "Fixed", "items": [
+                "On some computers Sijil stopped at launch with WinError 10013: Windows refused it a port "
+                "for the small server its window talks to, on this computer only. Sijil now tries other "
+                "ports before giving up.",
+                "When no port can be had, or the server does not start, Sijil says so in plain words and "
+                "what to try - usually allowing Sijil.exe in a firewall, antivirus or VPN - instead of "
+                "an error report, or closing without a word.",
+            ]},
+        ],
+    },
+    {
         "version": "3.16.0",
         "date": "2026-12-11",
         "title": "Fewer buttons, and a careful clean-up",

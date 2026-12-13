@@ -19,6 +19,9 @@ Windows 10 and 11.
 2. Unpack it anywhere and run `Sijil.exe`. Keep `SijilMCP.exe` beside it.
 3. The exe is not signed yet, so Windows SmartScreen may ask the first time:
    *More info* › *Run anyway*.
+4. Sijil's window talks to a small server it runs on `127.0.0.1`. If a
+   firewall, antivirus or VPN blocks that, Sijil says it could not start:
+   allow `Sijil.exe` there and start it again.
 
 The first launch finds the projects you have used Claude Code in and files
 their sessions. Claude Code does not need to be running, and Sijil only reads
