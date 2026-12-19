@@ -10,24 +10,14 @@
   import Menu from '../../ui/Menu.svelte';
   import MenuItem from '../../ui/MenuItem.svelte';
   import TodoRow from './TodoRow.svelte';
-  import { todos, type Todo, type TodoFilter } from './store.svelte';
+  import { todos, type Todo } from './store.svelte';
 
   let moreEl: HTMLTextAreaElement | undefined = $state();
   let titleEl: HTMLInputElement | undefined = $state();
   $effect(() => { todos.titleEl = titleEl || null; });
 
-  const FILTERS: { key: TodoFilter; label: string; hint: string }[] = [
-    { key: 'all', label: 'All', hint: 'Every todo' },
-    { key: 'response', label: 'From a response', hint: 'Todos linked to something Claude said' },
-    { key: 'notes', label: 'Has notes', hint: 'Todos with a linked note' },
-  ];
-  const EMPTY: Record<TodoFilter, string> = {
-    all: 'Nothing to do', response: 'No open todo comes from a response', notes: 'No open todo has a note',
-  };
-
   const picked = $derived(todos.picked);
   const allDone = $derived(picked.length > 0 && picked.every(t => t.done));
-  const filtering = $derived(todos.filter !== 'all' || app.searching);
 
   /* The move sheet patches the todo and closes; whichever place it went to,
      this list is the one that changed. */
@@ -101,15 +91,6 @@
     <div class="flex items-center gap-2 mt-5 mb-2 px-1 flex-wrap">
       <span class="text-[12px] font-semibold text-ink-3">{todos.open.length} open</span>
       <span class="flex-1"></span>
-      {#if todos.items.length}
-        <div class="seg" role="group" aria-label="Show">
-          {#each FILTERS as f (f.key)}
-            <button class:is-on={todos.filter === f.key} title={f.hint} onclick={() => (todos.filter = f.key)}>
-              {f.label}<span class="n">{todos.count(f.key)}</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
       {#if !app.pid}
         <div class="seg" role="group" aria-label="Places">
           <button class:is-on={!todos.all} onclick={() => todos.setAll(false)}>General only</button>
@@ -134,11 +115,9 @@
     {#if !todos.loading && !todos.open.length}
       <div class="empty py-12!">
         <div class="badge"><Icon name="todo" size={24} /></div>
-        <div class="text-[15px] font-semibold text-ink-1">{app.searching ? 'No todo matches' : EMPTY[todos.filter]}</div>
-        {#if !filtering}
+        <div class="text-[15px] font-semibold text-ink-1">{app.searching ? 'No todo matches' : 'Nothing to do'}</div>
+        {#if !app.searching}
           <div class="text-[12.5px] max-w-sm leading-relaxed">Link a note to a todo for the details — when the todo is done, its notes are archived with it.</div>
-        {:else if todos.filter !== 'all'}
-          <button class="btn btn-sm" onclick={() => (todos.filter = 'all')}>Show every todo</button>
         {/if}
       </div>
     {/if}

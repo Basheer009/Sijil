@@ -1,6 +1,6 @@
 <!--
-  A project's name, description, colour and group - new (`project: null`) or one
-  that exists. A new one opens on Notes: it has no sessions until a Claude
+  A project's name, colour and group - new (`project: null`) or one that
+  exists. One that has a description, from before 3.17, still shows it here. A new one opens on Notes: it has no sessions until a Claude
   folder is linked to it.
 -->
 <script lang="ts">
@@ -60,9 +60,11 @@
     <label class="label" for="project-name">Name</label>
     <input id="project-name" class="field" bind:value={name} use:autofocus={'select'}
            onkeydown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }}>
-    <label class="label mt-4" for="project-desc">Description</label>
-    <input id="project-desc" class="field" bind:value={description} placeholder="Optional"
-           onkeydown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }}>
+    {#if start?.description}
+      <label class="label mt-4" for="project-desc">Description</label>
+      <input id="project-desc" class="field" bind:value={description}
+             onkeydown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }}>
+    {/if}
     {#if app.groupsOn && app.groups.length}
       <label class="label mt-4" for="project-group">Group</label>
       <select id="project-group" class="field" bind:value={groupId}>

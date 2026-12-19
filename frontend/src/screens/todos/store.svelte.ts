@@ -36,8 +36,6 @@ export interface Todo {
   links: TodoLink[];
 }
 
-export type TodoFilter = 'all' | 'response' | 'notes';
-
 export const head = (t: Pick<Todo, 'text'>) => t.text.split('\n')[0];
 export const more = (t: Pick<Todo, 'text'>) => t.text.split('\n').slice(1).join('\n').trim();
 
@@ -57,7 +55,6 @@ class Todos {
   /** General only: every place's open todos, grouped by place. */
   all = $state(false);
   showDone = $state(false);
-  filter = $state<TodoFilter>('all');
 
   draftTitle = $state('');
   draftMore = $state('');
@@ -75,21 +72,11 @@ class Todos {
   /* ── what is shown ─────────────────────────────────────────────────── */
   get scope() { return !app.pid && this.all ? 'all' : 'project'; }
 
-  /** The header box and the filter chips, both client-side: a place has
-   *  tens of todos, not thousands. */
+  /** The header box, client-side: a place has tens of todos, not thousands. */
   get shown(): Todo[] {
     const q = app.q.trim();
-    return this.items.filter(t => (!q || matchesQuery(t.text, q)) && this.passes(t, this.filter));
+    return this.items.filter(t => !q || matchesQuery(t.text, q));
   }
-
-  passes(t: Todo, filter: TodoFilter) {
-    if (filter === 'response') return t.links.some(l => l.kind === 'response');
-    if (filter === 'notes') return t.links.some(l => l.kind === 'note');
-    return true;
-  }
-
-  /** How many open todos each filter would show - the numbers on the chips. */
-  count(filter: TodoFilter) { return this.items.filter(t => !t.done && this.passes(t, filter)).length; }
 
   get open() { return this.shown.filter(t => !t.done); }
   get done() { return this.shown.filter(t => t.done); }
@@ -118,7 +105,6 @@ class Todos {
   reset() {
     this.items = [];
     this.editing = 0;
-    this.filter = 'all';
     this.selected.clear();
   }
 
@@ -297,7 +283,6 @@ class Todos {
     await app.go(item.project_id || 0, 'todos');
     const t = this.items.find(x => x.id === item.id);
     if (item.done || t?.done) this.showDone = true;
-    if (t && !this.passes(t, this.filter)) this.filter = 'all';
     app.flash(`todo-${item.id}`);
   }
 
