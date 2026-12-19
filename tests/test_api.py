@@ -165,3 +165,27 @@ def test_sync_files_sessions_and_export_counts_them(client, sandbox):
     assert done["written"]["history"] == 3 and done["written"]["notes"] == 1
     assert len(list((target / "sessions").glob("*.md"))) == 2
     assert "Calibrate the gauge" in (target / "todos.md").read_text(encoding="utf-8")
+
+
+def test_update_check_is_asked_for_and_tells_only_of_a_newer_one(client, monkeypatch):
+    from sijil import changelog, updates
+    assert client.get("/api/settings").json()["update_check"] == "ask"
+    assert client.get("/api/bootstrap").json()["update"] == {}
+    found = {"version": "999.0.0", "title": "Far ahead", "url": updates.PAGE}
+    monkeypatch.setattr(updates, "latest", lambda: found)
+    assert client.post("/api/update/check").json()["found"] == {**found, "winget": False}
+    assert client.get("/api/bootstrap").json()["update"]["version"] == "999.0.0"
+    monkeypatch.setattr(updates, "latest", lambda: {**found, "version": changelog.current()})
+    assert client.post("/api/update/check").json()["found"] == {}
+
+    def gone():
+        raise updates.UpdateProblem("No network.")
+    monkeypatch.setattr(updates, "latest", gone)
+    answer = client.post("/api/update/check")
+    assert (answer.status_code, answer.json()["detail"]) == (502, "No network.")
+
+
+def test_versions_compare_as_numbers():
+    from sijil import updates
+    assert updates.newer("v3.17.0", "3.9.9") and not updates.newer("3.17", "3.17.0")
+    assert not updates.newer("nightly", "3.17.0") and not updates.newer("", "3.17.0")

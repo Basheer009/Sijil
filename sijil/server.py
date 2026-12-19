@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
-from . import children, claudeapi, claudecli, commands, mcpapi
+from . import children, claudeapi, claudecli, commands, mcpapi, updates
 from .config import COLOR_ORDER, COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
 from .db import Database, clean_text, first_line, hide_entries, slugify, words_hidden
 
@@ -183,6 +183,25 @@ def create_app(
             raise HTTPException(503, "The frontend is not built. Run `npm run build` in frontend\\.")
         return themed(built)
 
+    def update_found(settings: dict[str, Any]) -> dict[str, Any]:
+        """The newer version the last check found, or {} - also once this
+        Sijil has caught up with it."""
+        found = settings["update_found"]
+        if not updates.newer(str(found.get("version") or ""), changelog.current()):
+            return {}
+        return {**found, "winget": updates.by_winget()}
+
+    @app.post("/api/update/check")
+    def update_check() -> dict[str, Any]:
+        """Ask GitHub for the newest version, now - the user's *Check now*,
+        or the page's once a day when they said yes to it."""
+        try:
+            found = updates.latest()
+        except updates.UpdateProblem as exc:
+            raise HTTPException(502, str(exc)) from exc
+        settings = db.set_settings({"update_found": found, "update_checked_at": int(time.time())})
+        return {"current": changelog.current(), "found": update_found(settings)}
+
     @app.get("/api/bootstrap")
     def bootstrap() -> dict[str, Any]:
         """Everything the UI needs to draw its first frame, in one round trip."""
@@ -217,6 +236,8 @@ def create_app(
             "command_hide_groups": COMMAND_HIDE_GROUPS,
             "ranges": RANGES,
             "todos": db.todo_counts(),
+            # A newer Sijil, when a check found one (3.17).
+            "update": update_found(settings),
             # Whether there is a claude-mem database: its tab needs one.
             "claude_mem": claudemem.available(),
             # Set once, on the launch that converted a v1 notebook, so the UI

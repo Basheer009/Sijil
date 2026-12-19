@@ -135,6 +135,8 @@ DEFAULTS: dict[str, Any] = {
     # Collapsed panes. The rail folds to an icon strip; the inner lists fold
     # away entirely and come back from a handle on the edge.
     "rail_collapsed": False,
+    # The projects quiet for a week or more, shown in the rail (3.17).
+    "rail_all_open": False,
     # Groups of projects in the rail (3.8). Off for every notebook since
     # 3.10; switched off, the groups are kept, unseen.
     "project_groups": False,
@@ -172,12 +174,18 @@ DEFAULTS: dict[str, Any] = {
     # Related notes, responses and todos under a note (local, no AI).
     "show_related": True,
     "scratch_font_size": 13,
+    # Ask GitHub once a day whether there is a newer Sijil (3.17): "ask" until
+    # the user has said on or off. Nothing is sent unless it is on.
+    "update_check": "ask",
+    "update_checked_at": 0,
+    # What the last check found: {version, title, url}.
+    "update_found": {},
     # The newest version whose "What's new" the user has seen.
     "last_seen_version": "",
     # Whether a long response opens collapsed or expanded. The toolbar's
     # expand-all / collapse-all overrides it until the next project is opened.
     "entries_expanded": False,
-    # Search Everywhere's recent queries, newest first.
+    # The search box's recent queries, newest first.
     "search_history": [],
     # The MCP tools a Claude Code session may not use (3.13, Settings › MCP),
     # by name. Sijil refuses them; SijilMCP leaves them out of its list.
