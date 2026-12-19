@@ -328,7 +328,7 @@ def _prompt_images(content: Any, on_image: Callable[[str], Optional[dict[str, An
         path = sources[len(out)].strip() if len(out) < len(sources) else ""
         # No title: the card shows what was asked about it, which says more
         # than "Screenshot 2026-09-24 235408".
-        out.append({**stored, "at": at, "source_path": path, "title": ""})
+        out.append({**stored, "at": at, "source_path": path})
     return out
 
 
@@ -935,7 +935,7 @@ def sync(
                 nonlocal shown
                 for image in images:
                     _, new = db.add_media(
-                        int(project_id), image, origin="claude", title=image["title"],
+                        int(project_id), image, origin="claude",
                         source_path=image["source_path"], occurred_at=image["at"],
                         response_id=response_id, conn=conn)
                     shown += 1 if new else 0

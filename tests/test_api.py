@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 from pathlib import Path
 
 from fakeclaude import answer, write_session
@@ -189,3 +191,24 @@ def test_versions_compare_as_numbers():
     from sijil import updates
     assert updates.newer("v3.17.0", "3.9.9") and not updates.newer("3.17", "3.17.0")
     assert not updates.newer("nightly", "3.17.0") and not updates.newer("", "3.17.0")
+
+
+def test_a_picture_shown_to_claude_is_filed_with_its_turn(client, sandbox):
+    from PIL import Image
+
+    png = io.BytesIO()
+    Image.new("RGB", (40, 30), (120, 90, 60)).save(png, "PNG")
+    cwd = sandbox.work / "lantern"
+    cwd.mkdir()
+    write_session(sandbox.claude, cwd, [([
+        {"type": "text", "text": "why is this screen so dark?"},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                     "data": base64.b64encode(png.getvalue()).decode()}},
+    ], answer("the light"))])
+    done = client.post("/api/sessions/sync", json={}).json()
+    assert done["created"] == 1 and done["images"] == 1
+    pid = client.get("/api/projects").json()[0]["id"]
+    items = client.get("/api/media", params={"project_id": pid}).json()["items"]
+    assert [(m["origin"], m["caption"]) for m in items] == [("claude", "")]
+    turn = client.get(f"/api/media/{items[0]['id']}").json()["responses"]
+    assert [r["prompt"] for r in turn] == ["why is this screen so dark?"]
