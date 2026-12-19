@@ -116,9 +116,6 @@
       <div class="flex items-center gap-1">
         <span class="chip chip-quiet" style="--c: var(--c-{item.project_color || 'tan'})">{item.project_name || 'General'}</span>
         <span class="flex-1"></span>
-        <button class="icon-btn flag-pinned" class:is-on={!!item.pinned} onclick={() => media.togglePin(item)}
-                title={item.pinned ? 'Unpin' : 'Pin to the top of Media'}>
-          <Icon name="pin" size={15} stroke={item.pinned ? 2.4 : 1.8} /></button>
         <button class="icon-btn" onclick={() => media.remove(item)} title="Delete (Del)"><Icon name="trash" size={15} /></button>
         <button class="icon-btn" onclick={() => media.close()} title="Close (Esc)"><Icon name="x" size={16} /></button>
       </div>
@@ -126,13 +123,10 @@
       <div class="flex flex-col gap-4 mt-3">
         <div>
           <!-- Keyed by picture: stepping to the next one must not carry a
-               half-typed title across. A box saves when it lets go. -->
+               half-typed caption across. The box saves when it lets go. -->
           {#key item.id}
-            <input class="doc-title text-[17px]!" value={item.title} placeholder={mediaTitle(item)} dir={dirOf(item.title)}
-                   onkeydown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-                   onblur={e => media.saveText('title', e.currentTarget.value)}>
-            <textarea class="field mt-2 text-[13px]! min-h-[72px]!" value={item.caption} placeholder="What is this? A caption makes it findable."
-                      dir={dirOf(item.caption)} onblur={e => media.saveText('caption', e.currentTarget.value)}></textarea>
+            <textarea class="field text-[13px]! min-h-[84px]!" value={item.caption} placeholder="What is this? A caption makes it findable."
+                      dir={dirOf(item.caption)} onblur={e => media.saveCaption(e.currentTarget.value)}></textarea>
           {/key}
           <div class="text-[11.5px] text-ink-4 mt-2 leading-relaxed">
             {mediaOrigin(item)} · {fmtFull(item.occurred_at)}<br>

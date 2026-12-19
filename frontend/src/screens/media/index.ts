@@ -16,7 +16,7 @@ registerTab({
   // The inbox comes with the tab: it is the screenshots folder as it is now.
   load: () => media.load(true),
   reset: () => media.reset(),
-  placeholder: () => 'Search titles, captions and prompts…',
+  placeholder: () => 'Search captions and prompts…',
   onSearch: () => media.load(),
 });
 

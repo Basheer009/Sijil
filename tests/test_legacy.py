@@ -251,6 +251,24 @@ def test_command_tabs_become_groups(sandbox):
     reopen_changes_nothing(path)
 
 
+# ── 3.17: a picture has a caption, and no title or pin ───────────────────────
+
+
+def test_picture_titles_join_the_caption(sandbox):
+    path = sandbox.db_file
+    conn = fresh(path)
+    conn.executemany("INSERT INTO media(sha, ext, width, height, bytes, title, caption, pinned, occurred_at,"
+                     " created_at, updated_at) VALUES (?,'.png',1,1,1,?,?,?,?,?,?)",
+                     [("a", "Login", "", 1, T, T, T), ("b", "Login", "The old one", 0, T, T, T),
+                      ("c", "Login", "Login, at night", 0, T, T, T), ("d", "", "Only this", 0, T, T, T)])
+    conn.commit()
+    conn.close()
+    Database(path).close()
+    assert [(r["caption"], r["title"], r["pinned"]) for r in query(path, "SELECT * FROM media ORDER BY id")] == [
+        ("Login", "", 0), ("Login\nThe old one", "", 0), ("Login, at night", "", 0), ("Only this", "", 0)]
+    reopen_changes_nothing(path)
+
+
 # ── 2.5: scratch becomes notes ──────────────────────────────────────────────
 
 

@@ -340,7 +340,7 @@ CREATE TABLE IF NOT EXISTS media (
     width       INTEGER NOT NULL DEFAULT 0,
     height      INTEGER NOT NULL DEFAULT 0,
     bytes       INTEGER NOT NULL DEFAULT 0,
-    title       TEXT NOT NULL DEFAULT '',
+    title       TEXT NOT NULL DEFAULT '',       -- until 3.16, as `pinned`: unread
     caption     TEXT NOT NULL DEFAULT '',
     origin      TEXT NOT NULL DEFAULT 'paste',
     source_path TEXT NOT NULL DEFAULT '',
@@ -800,6 +800,7 @@ class Database:
         todo = [step for needed, step in (
             (legacy.has_library, legacy.library_to_notes),
             (legacy.has_command_tabs, legacy.command_tabs_to_groups),
+            (legacy.has_picture_extras, legacy.pictures_keep_a_caption),
         ) if needed(self._conn)]
         if todo:
             self._snapshot("pre-3.17")
@@ -1318,7 +1319,7 @@ class Database:
         marks = ",".join("?" * len(ids))
         out: dict[int, list[dict[str, Any]]] = {}
         for row in self._all(f"""
-                SELECT l.target_id, m.id, m.width, m.height, m.title
+                SELECT l.target_id, m.id, m.width, m.height, m.caption
                 FROM media_links l JOIN media m ON m.id = l.media_id
                 WHERE l.kind = 'response' AND l.target_id IN ({marks})
                 ORDER BY m.occurred_at, m.id""", [int(i) for i in ids]):
@@ -2157,7 +2158,7 @@ class Database:
         rows = self._all(f"""
             SELECT l.todo_id, l.kind, l.target_id,
                    CASE l.kind WHEN 'note' THEN n.title
-                               WHEN 'media' THEN COALESCE(NULLIF(m.title, ''), (
+                               WHEN 'media' THEN COALESCE(NULLIF(substr(m.caption, 1, 120), ''), (
                                    SELECT substr(r2.prompt, 1, 120) FROM media_links ml
                                    JOIN responses r2 ON r2.id = ml.target_id
                                    WHERE ml.media_id = m.id AND ml.kind = 'response'
@@ -2178,7 +2179,7 @@ class Database:
         for r in rows:
             out.setdefault(int(r["todo_id"]), []).append({
                 "kind": r["kind"], "id": r["target_id"],
-                "title": r["title"] or first_line(r["head"] or "", 60),
+                "title": first_line(r["title"] or "", 120) or first_line(r["head"] or "", 60),
                 "archived": int(r["archived"] or 0),
                 "project_id": r["response_project_id"],
             })
@@ -2569,12 +2570,12 @@ class Database:
         return {"total": total, "items": items}
 
     def _search_media(self, query: str, limit: int) -> dict[str, Any]:
-        """A picture by its title, its caption, the file it came from, or the
-        prompts it was shown to Claude in. Every word has to be in one of them."""
+        """A picture by its caption, the file it came from, or the prompts
+        it was shown to Claude in. Every word has to be in one of them."""
         prompts = ("IFNULL((SELECT group_concat(r.prompt, ' ') FROM media_links l"
                    " JOIN responses r ON r.id = l.target_id"
                    " WHERE l.media_id = m.id AND l.kind = 'response'), '')")
-        text = f"(m.title || ' ' || m.caption || ' ' || m.source_path || ' ' || {prompts})"
+        text = f"(m.caption || ' ' || m.source_path || ' ' || {prompts})"
         want, avoid = parse_search(query)
         where, args = [], []
         for word in want:
@@ -2588,7 +2589,7 @@ class Database:
         where_sql = " AND ".join(where)
         total = int(self._scalar(f"SELECT COUNT(*) FROM media m WHERE {where_sql}", args))
         rows = self._all(f"""
-            SELECT m.id, m.project_id, m.title, m.caption, m.origin, m.occurred_at,
+            SELECT m.id, m.project_id, m.caption, m.origin, m.occurred_at,
                    m.width, m.height, {prompts} AS prompts,
                    p.name AS project_name, p.color AS project_color
             FROM media m LEFT JOIN projects p ON p.id = m.project_id
@@ -2596,7 +2597,7 @@ class Database:
         items = [{
             "id": m["id"], "project_id": m["project_id"], "project_name": m["project_name"],
             "project_color": m["project_color"], "at": m["occurred_at"],
-            "title": m["title"] or first_line(m["prompts"] or "", 140) or {
+            "title": first_line(m["caption"], 140) or first_line(m["prompts"] or "", 140) or {
                 "screenshot": "Screenshot", "claude": "Shown to Claude"}.get(m["origin"], "Image"),
             "snippet": snippet(m["caption"] or m["prompts"] or "", query),
             "size": f"{m['width']}×{m['height']}",
@@ -2767,7 +2768,7 @@ class Database:
         for row in notes:
             row["title"] = row["title"] or first_line(row["head"] or "", 90) or "Untitled"
         media = self._all(f"""
-            SELECT m.id, m.project_id, m.title, m.origin, m.occurred_at, m.width, m.height,
+            SELECT m.id, m.project_id, m.caption, m.origin, m.occurred_at, m.width, m.height,
                    p.name AS project_name, p.color AS project_color
             FROM media m LEFT JOIN projects p ON p.id = m.project_id
             WHERE {m_own} ORDER BY m.occurred_at DESC LIMIT 12""", m_args)
@@ -2809,15 +2810,14 @@ class Database:
     _MEDIA_VIEWS = {
         "claude": "EXISTS (SELECT 1 FROM media_links l WHERE l.media_id = m.id AND l.kind = 'response')",
         "screenshots": "m.origin = 'screenshot'",
-        "pinned": "m.pinned = 1",
     }
 
     def media_items(self, project_id: Optional[int] = None, view: str = "",
                     query: str = "") -> dict[str, Any]:
         """A place's pictures, newest first, with what each is linked to.
 
-        A search reads the title, the caption, the file it came from and the
-        prompts it was shown in - "the login screenshot" is usually findable
+        A search reads the caption, the file it came from and the prompts
+        it was shown in - "the login screenshot" is usually findable
         by what the user asked about it.
         """
         owner, args = self._owner(project_id, "m")
@@ -2827,12 +2827,12 @@ class Database:
             where.append(self._MEDIA_VIEWS[view])
         for term in parse_search(query)[0]:
             like = _like_pattern(term)
-            where.append("""(m.title LIKE ? ESCAPE '\\' OR m.caption LIKE ? ESCAPE '\\'
+            where.append("""(m.caption LIKE ? ESCAPE '\\'
                 OR m.source_path LIKE ? ESCAPE '\\'
                 OR EXISTS (SELECT 1 FROM media_links l JOIN responses r ON r.id = l.target_id
                            WHERE l.media_id = m.id AND l.kind = 'response'
                            AND r.prompt LIKE ? ESCAPE '\\'))""")
-            args += [like] * 4
+            args += [like] * 3
         rows = self._all(f"""
             SELECT m.*,
                    (SELECT COUNT(*) FROM media_links l WHERE l.media_id = m.id
@@ -2843,7 +2843,7 @@ class Database:
                      ON r.id = l.target_id WHERE l.media_id = m.id AND l.kind = 'response'
                      ORDER BY r.occurred_at LIMIT 1) AS prompt
             FROM media m WHERE {' AND '.join(where)}
-            ORDER BY m.pinned DESC, m.occurred_at DESC, m.id DESC""", args)
+            ORDER BY m.occurred_at DESC, m.id DESC""", args)
         base_args = self._owner(project_id)[1]
         counts = {"all": int(self._scalar(f"SELECT COUNT(*) FROM media m WHERE {owner}", base_args))}
         for key, cond in self._MEDIA_VIEWS.items():
@@ -2880,7 +2880,7 @@ class Database:
         return f"media:{int(project_id or 0)}:{sha}"
 
     def add_media(self, project_id: Optional[int], stored: dict[str, Any], *, origin: str,
-                  title: str = "", source_path: str = "", occurred_at: float = 0.0,
+                  caption: str = "", source_path: str = "", occurred_at: float = 0.0,
                   response_id: Optional[int] = None,
                   conn: Optional[sqlite3.Connection] = None) -> tuple[Optional[int], bool]:
         """File a stored picture in a place. Returns `(id, created)`.
@@ -2904,11 +2904,11 @@ class Database:
                 conn.execute("DELETE FROM source_tombstones WHERE source_key = ?", (key,))
             now = time.time()
             cur = conn.execute(
-                "INSERT OR IGNORE INTO media(project_id, sha, ext, width, height, bytes, title,"
+                "INSERT OR IGNORE INTO media(project_id, sha, ext, width, height, bytes, caption,"
                 " origin, source_path, occurred_at, created_at, updated_at)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (int(project_id) if project_id else None, stored["sha"], stored["ext"],
-                 stored["width"], stored["height"], stored["bytes"], title.strip(), origin,
+                 stored["width"], stored["height"], stored["bytes"], caption.strip(), origin,
                  source_path, occurred_at or now, now, now))
             created = bool(cur.rowcount)
             media_id = int(conn.execute(
@@ -2928,7 +2928,7 @@ class Database:
                 self._lock.release()
 
     def update_media(self, media_id: int, **fields: Any) -> Optional[dict[str, Any]]:
-        """Title, caption, pin, and the place it belongs to.
+        """Its caption, and the place it belongs to.
 
         Moving a picture to a place that already has it merges the two: the
         links come along and one row is left.
@@ -2937,13 +2937,9 @@ class Database:
         if not row:
             return None
         sets, args = [], []
-        for key in ("title", "caption"):
-            if key in fields:
-                sets.append(f"{key} = ?")
-                args.append(clean_text(str(fields[key] or "")).strip())
-        if "pinned" in fields:
-            sets.append("pinned = ?")
-            args.append(1 if fields["pinned"] in (True, 1, "1", "true") else 0)
+        if "caption" in fields:
+            sets.append("caption = ?")
+            args.append(clean_text(str(fields["caption"] or "")).strip())
         with self._lock:
             if "project_id" in fields:
                 target = int(fields["project_id"] or 0) or None

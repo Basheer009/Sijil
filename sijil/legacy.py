@@ -659,6 +659,22 @@ def command_tabs_to_groups(conn: sqlite3.Connection) -> int:
     return len(tabs)
 
 
+def has_picture_extras(conn: sqlite3.Connection) -> bool:
+    """Whether a picture still has a title of its own, or is pinned."""
+    return bool(conn.execute("SELECT 1 FROM media WHERE title != '' OR pinned != 0 LIMIT 1").fetchone())
+
+
+def pictures_keep_a_caption(conn: sqlite3.Connection) -> int:
+    """3.17: a picture has one text, its caption, and no pin. A title goes on
+    top of the caption, unless the caption says it already."""
+    moved = conn.execute(
+        "UPDATE media SET caption = CASE WHEN caption = '' THEN title"
+        " WHEN instr(caption, title) THEN caption ELSE title || char(10) || caption END"
+        " WHERE title != ''").rowcount
+    conn.execute("UPDATE media SET title = '', pinned = 0 WHERE title != '' OR pinned != 0")
+    return moved
+
+
 def drop_made_descriptions(conn: sqlite3.Connection) -> int:
     """A project's "Claude Code sessions from <path>." was written once, when
     sync made it, and went stale when the folder moved. The header reads it

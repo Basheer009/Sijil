@@ -19,11 +19,9 @@ export interface MediaItem {
   width: number;
   height: number;
   bytes: number;
-  title: string;
   caption: string;
   origin: 'claude' | 'screenshot' | 'file' | 'paste' | string;
   source_path: string;
-  pinned: number;
   occurred_at: number;
   created_at: number;
   updated_at: number;
@@ -53,9 +51,9 @@ export interface Shot {
   filed: { project_id: number; name: string }[];
 }
 
-export type MediaView = '' | 'claude' | 'screenshots' | 'pinned';
+export type MediaView = '' | 'claude' | 'screenshots';
 
-interface Counts { all: number; claude: number; screenshots: number; pinned: number }
+interface Counts { all: number; claude: number; screenshots: number }
 
 /** The viewer: `ids` is the run it steps through - the grid it was opened
  *  from, or the pictures of one prompt. With `shots` it walks the inbox
@@ -68,13 +66,14 @@ interface ViewerState {
   shots: Shot[] | null;
 }
 
-const EMPTY_COUNTS: Counts = { all: 0, claude: 0, screenshots: 0, pinned: 0 };
+const EMPTY_COUNTS: Counts = { all: 0, claude: 0, screenshots: 0 };
 
 /* ── words ─────────────────────────────────────────────────────────────── */
 export function mediaTitle(m: Partial<MediaFull> | null | undefined): string {
   if (!m) return '';
-  if (m.title) return m.title;
-  // Untitled and shown to Claude: what was asked about it says the most.
+  const said = firstLine(m.caption || '', 80);
+  if (said) return said;
+  // No caption, and shown to Claude: what was asked about it says the most.
   const asked = firstLine(m.prompt || m.responses?.[0]?.prompt || '', 80);
   if (asked && !/^\[Image #\d+\]$/.test(asked)) return asked.replace(/\[Image #\d+\]\s*/g, '');
   if (m.origin === 'claude') return 'Shown to Claude';
@@ -89,7 +88,7 @@ export function mediaOrigin(m: Partial<MediaItem>): string {
 
 /** The line that shows a picture in any note. */
 export function mediaMarkdown(m: Partial<MediaFull>): string {
-  const alt = (m.title || mediaTitle(m)).replace(/[[\]]/g, '');
+  const alt = mediaTitle(m).replace(/[[\]]/g, '');
   return `![${alt}](media:${m.id})`;
 }
 
@@ -146,13 +145,13 @@ class MediaStore {
     return this.load();
   }
 
-  /** By calendar day, newest first; pinned pictures on top. */
+  /** By calendar day, newest first. */
   get groups() {
     const groups = new Map<string, { key: string; label: string; hint: string; items: MediaItem[] }>();
     for (const m of this.items) {
-      const key = m.pinned ? 'pinned' : dayKey(m.occurred_at);
+      const key = dayKey(m.occurred_at);
       if (!groups.has(key)) {
-        const d = m.pinned ? { label: 'Pinned', hint: '' } : dayLabel(m.occurred_at);
+        const d = dayLabel(m.occurred_at);
         groups.set(key, { key, label: d.label, hint: d.hint, items: [] });
       }
       groups.get(key)!.items.push(m);
@@ -367,7 +366,7 @@ class MediaStore {
   }
 
   close() {
-    // A title or caption being typed saves when it lets go: let go first,
+    // A caption being typed saves when it lets go: let go first,
     // before the panel is gone.
     const active = document.activeElement as HTMLElement | null;
     if (active?.closest?.('.viewer')) active.blur();
@@ -400,7 +399,6 @@ class MediaStore {
         this.items = moved ? this.items.filter(x => x.id !== m.id)
           : this.items.map(x => (x.id === m.id ? { ...x, ...fields } : x));
       }
-      if ('pinned' in fields && this.onScreen()) this.load();     // into or out of the Pinned group and count
       if ('project_id' in fields) {
         // The panel names the place it belongs to: read it again.
         if (this.viewing && this.mv.item?.id === saved.id) this.loadItem(saved.id);
@@ -421,13 +419,11 @@ class MediaStore {
     await this.open(id);
   }
 
-  saveText(field: 'title' | 'caption', value: string) {
+  saveCaption(value: string) {
     const m = this.mv.item;
-    if (!m || (m[field] || '') === value.trim()) return;
-    this.patch(m, { [field]: value });
+    if (!m || (m.caption || '') === value.trim()) return;
+    this.patch(m, { caption: value });
   }
-
-  togglePin(m: MediaItem) { return this.patch(m, { pinned: m.pinned ? 0 : 1 }); }
 
   move(m: MediaItem, pid: number) {
     if ((m.project_id || 0) === pid) return;
@@ -515,7 +511,7 @@ class MediaStore {
     if (!m?.id) return;
     try {
       const note = await POST('/api/notes', {
-        project_id: m.project_id || 0, title: m.title || '',
+        project_id: m.project_id || 0, title: '',
         body: `${mediaMarkdown(m)}\n\n${m.caption || ''}`,
       });
       this.close();

@@ -1512,7 +1512,7 @@ def create_app(
             stored = media.store_file(str(source))
         except (media.MediaProblem, OSError) as exc:
             raise HTTPException(400, str(exc)) from exc
-        return file_media(_owner(payload.get("project_id")), stored, "file", title=source.stem,
+        return file_media(_owner(payload.get("project_id")), stored, "file", caption=source.stem,
                           source_path=path, at=source.stat().st_mtime)
 
     # ── dashboard ───────────────────────────────────────────────────────────
@@ -1562,8 +1562,8 @@ def create_app(
         return HTTPException(400, str(exc))
 
     def file_media(project_id: Optional[int], stored: dict[str, Any], origin: str,
-                   title: str = "", source_path: str = "", at: float = 0.0) -> dict[str, Any]:
-        media_id, created = db.add_media(project_id, stored, origin=origin, title=title,
+                   caption: str = "", source_path: str = "", at: float = 0.0) -> dict[str, Any]:
+        media_id, created = db.add_media(project_id, stored, origin=origin, caption=caption,
                                          source_path=source_path, occurred_at=at)
         return {**(db.media_one(int(media_id or 0)) or {}), "created": created}
 
@@ -1657,7 +1657,7 @@ def create_app(
         origin = "file" if name else "paste"
         at = float(payload.get("modified") or 0) / 1000     # a File's lastModified, in ms
         return file_media(_owner(payload.get("project_id")), stored, origin,
-                          title=Path(name).stem if name else "", at=at)
+                          caption=Path(name).stem if name else "", at=at)
 
     @app.post("/api/media/clipboard")
     def media_clipboard(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
@@ -1693,7 +1693,7 @@ def create_app(
             is_shot = shots is not None and path.parent.resolve() == shots.resolve()
             media_id, created = db.add_media(
                 owner, stored, origin="screenshot" if is_shot else "file",
-                title="" if is_shot else path.stem, source_path=str(path),
+                caption="" if is_shot else path.stem, source_path=str(path),
                 occurred_at=path.stat().st_mtime)
             added += 1 if created else 0
             last = media_id
@@ -2074,8 +2074,8 @@ def create_app(
         return len(rows)
 
     def _export_media(rows: list[dict[str, Any]], heading: str, folder: Path) -> int:
-        """The pictures as files, and pictures.md showing each with its title
-        and caption."""
+        """The pictures as files, and pictures.md showing each with its
+        caption."""
         folder.mkdir(parents=True, exist_ok=True)
         used: set[str] = set()
         lines = [f"# {heading} - pictures", ""]
@@ -2085,10 +2085,11 @@ def create_app(
             if not found:
                 continue
             stem = _stamp(m["occurred_at"], "%Y-%m-%d %H%M") or f"picture-{m['id']}"
-            name = _unique(_filename(f"{stem} {m['title']}".strip(), f"picture-{m['id']}"), used)
+            title = first_line(m["caption"], 80)
+            name = _unique(_filename(f"{stem} {title}".strip(), f"picture-{m['id']}"), used)
             shutil.copy2(found, folder / f"{name}{m['ext']}")
-            lines += [f"## {m['title'] or stem}", "", f"![{m['title']}](<{folder.name}/{name}{m['ext']}>)", ""]
-            if m.get("caption"):
+            lines += [f"## {title or stem}", "", f"![{title}](<{folder.name}/{name}{m['ext']}>)", ""]
+            if m["caption"].strip() != title:
                 lines += [m["caption"].strip(), ""]
             written += 1
         textfile.write(folder.parent / "pictures.md", clean_text("\n".join(lines)))

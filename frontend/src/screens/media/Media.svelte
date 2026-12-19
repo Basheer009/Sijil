@@ -20,7 +20,6 @@
   const VIEWS: { key: MediaView; label: string; icon: string; title: string }[] = [
     { key: 'claude', label: 'Shown to Claude', icon: 'responses', title: 'Images you pasted into a Claude Code prompt - each opens the answer it got' },
     { key: 'screenshots', label: 'Screenshots', icon: 'camera', title: 'Taken from your Screenshots folder' },
-    { key: 'pinned', label: 'Pinned', icon: 'pin', title: 'Pinned to the top of Media' },
   ];
 
   /* What a tile's menu is about, held in plain variables. A menu row closes
@@ -56,10 +55,8 @@
       <button class:is-on={!media.view} onclick={() => { media.view = ''; media.load(); }}>
         All{#if media.counts.all}<span class="n">{media.counts.all}</span>{/if}</button>
       {#each VIEWS as v (v.key)}
-        {#if v.key !== 'pinned' || media.counts.pinned || media.view === 'pinned'}
-          <button class:is-on={media.view === v.key} title={v.title} onclick={() => media.setView(v.key)}>
-            <Icon name={v.icon} size={13} />{v.label}{#if media.counts[v.key]}<span class="n">{media.counts[v.key]}</span>{/if}</button>
-        {/if}
+        <button class:is-on={media.view === v.key} title={v.title} onclick={() => media.setView(v.key)}>
+          <Icon name={v.icon} size={13} />{v.label}{#if media.counts[v.key]}<span class="n">{media.counts[v.key]}</span>{/if}</button>
       {/each}
     </div>
     {#if media.loading || media.busy}<span class="spinner"></span>{/if}
@@ -127,7 +124,6 @@
       {#each groups as g (g.key)}
         <div class="mb-6">
           <div class="flex items-baseline gap-2 mb-2.5">
-            {#if g.key === 'pinned'}<Icon name="pin" size={13} stroke={2.2} class="text-accent self-center" />{/if}
             <span class="text-[13px] font-semibold text-ink-1">{g.label}</span>
             <span class="text-[11.5px] text-ink-4">{g.hint}</span>
             <span class="text-[11.5px] text-ink-4 tabular-nums">· {g.items.length}</span>
@@ -148,7 +144,6 @@
                   {#if m.todo_count}
                     <span class="tile-badge" title="Linked todos"><Icon name="todo" size={11} />{m.todo_count}</span>
                   {/if}
-                  {#if m.pinned}<Icon name="pin" size={11} stroke={2.2} class="text-accent" />{/if}
                 </div>
               </button>
             {/each}
@@ -200,7 +195,6 @@
     <div class="menu-sep"></div>
     <MenuItem icon="note" label="Make a note with it" onclick={() => media.noteFrom(m)} />
     <MenuItem icon="todo" label="Make a todo about it" onclick={() => media.todoFrom(m)} />
-    <MenuItem icon="pin" label={m.pinned ? 'Unpin' : 'Pin to the top'} onclick={() => media.togglePin(m)} />
     <MenuItem icon="move" label="Move to…" onclick={openMove} />
     <div class="menu-sep"></div>
     <MenuItem icon="trash" label="Delete" danger onclick={() => media.remove(m)} />
