@@ -216,6 +216,9 @@ interface Place { row: string; off: number; top: number; n: number; view: string
 /** Past this far down the feed (px), *Back to top* shows: a screen or so. */
 const TO_TOP_AFTER = 800;
 
+/** Characters before a response shows its start and a Show all. */
+const FOLD_AFTER = 1400;
+
 class History {
   items = $state<Response[]>([]);
   total = $state(0);
@@ -385,7 +388,7 @@ class History {
     this.cmdAll = false;
   }
 
-  async reload(jump = false) {
+  async reload() {
     if (this.commandsOnly) return this.reloadCommands();
     if (!app.pid && !this.global) { this.items = []; this.total = 0; this.query = ''; return; }
     const seq = ++this.seq;
@@ -407,7 +410,7 @@ class History {
     }
     if (seq !== this.seq) return;
     this.loadCounts();
-    await this.afterHitsChange(jump);
+    await this.afterHitsChange();
     if (this.foldAll || this.foldFlip.size) this.fillFeed();
   }
 
@@ -757,10 +760,9 @@ class History {
     this.paintHit();
   }
 
-  async afterHitsChange(jump = false) {
+  async afterHitsChange() {
     await tick();
     this.refreshHits();
-    if (jump && this.hits.length) this.gotoIndex(0);
   }
 
   paintHit() {
@@ -801,15 +803,9 @@ class History {
   }
 
   /* ── cards ────────────────────────────────────────────────────────────── */
-  isLong(r: Response) {
-    const limit = app.settings.collapse_threshold;
-    return limit > 0 && r.char_count > limit;
-  }
+  isLong(r: Response) { return r.char_count > FOLD_AFTER; }
 
-  isExpanded(id: number) {
-    if (this.searching && app.settings.search_expand) return true;
-    return this.expandAll !== this.expanded.has(id);
-  }
+  isExpanded(id: number) { return this.expandAll !== this.expanded.has(id); }
 
   /* A clamp is a height, and a height cannot be scrolled to. While
    * searching, the card already shows only the matching windows. */

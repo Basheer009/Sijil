@@ -57,8 +57,6 @@
 .sj-editor.is-prose.margins-compact .cm-line { padding: 0 14px; }
 .sj-editor.is-prose.margins-none .cm-line { padding: 0 3px; }
 .sj-editor.is-prose.margins-none .cm-lineNumbers .cm-gutterElement { padding-right: 6px; }
-.sj-editor.is-prose.is-column .cm-content { max-width: var(--read-w); margin-inline: auto; width: 100%; }
-.sj-editor.is-prose.is-column.has-gutter .cm-content { margin-inline: 0; }
 
 /* Read-only reader (the Scratchpad): no caret, no active line. */
 .sj-editor.is-readonly .cm-cursor { display: none; }

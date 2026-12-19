@@ -16,7 +16,7 @@
   // svelte-ignore state_referenced_locally
   let text = $state(given);
   // svelte-ignore state_referenced_locally
-  let to = $state<'note' | 'todo'>(givenTo || (app.setting('paste_target') === 'todo' ? 'todo' : 'note'));
+  let to = $state<'note' | 'todo'>(givenTo || 'note');
   let pid = $state(app.pid);
   let busy = $state(false);
 

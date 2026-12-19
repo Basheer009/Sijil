@@ -37,9 +37,6 @@
 
   /* ── General ── */
   // The slider's top end means "fill the window" - stored as 0.
-  const WIDTH_MAX = 2000;
-  const widthValue = $derived(Number(edit.val('read_width')) || WIDTH_MAX);
-  let widthDrag = $state<number | null>(null);
 
   /* ── Claude sessions (3.8) ── */
   // Minutes between syncs (3.10); 0 is off.
@@ -115,17 +112,6 @@
       app.setSetting('ollama_model', ai.ollama_models.find(m => !/embed/i.test(m)) || ai.ollama_models[0]);
     }
   });
-
-  function previewWidth(v: number) {
-    widthDrag = v;
-    app.previewWidth(v >= WIDTH_MAX ? 0 : v);
-  }
-  async function commitWidth(v: number) {
-    await edit.set('read_width', v >= WIDTH_MAX ? 0 : v);
-    widthDrag = null;
-    // What is on screen is whatever applies there, which may be the project's.
-    app.previewWidth(app.setting('read_width'));
-  }
 
   /* ── Media ── */
   // With no folder chosen the inbox finds Windows' own; the server says which.
@@ -306,15 +292,6 @@
                  onchange={e => edit.set('entry_font_size', Number(e.currentTarget.value))}>
           <span class="w-9 text-[12px] text-ink-3 tabular-nums text-right">{edit.val('entry_font_size')}px</span>
         </Row>
-        <Row key="read_width" label="Reading width" stack
-             hint="How wide sessions, notes and Docs grow. Also from the arrows beside the search box.">
-          <input type="range" min="640" max={WIDTH_MAX} step="20" class="flex-1" value={widthValue}
-                 oninput={e => previewWidth(Number(e.currentTarget.value))}
-                 onchange={e => commitWidth(Number(e.currentTarget.value))}>
-          <span class="w-12 text-[12px] text-ink-3 tabular-nums text-right">
-            {app.widthLabel((widthDrag ?? widthValue) >= WIDTH_MAX ? 0 : (widthDrag ?? widthValue))}
-          </span>
-        </Row>
       </div>
 
       <div class="label">Places</div>
@@ -329,10 +306,6 @@
         </Row>
         <Row key="project_order" label="Order projects by" hint="The list in the sidebar.">
           <Choice key="project_order" options={[{ value: 'activity', label: 'Latest work' }, { value: 'name', label: 'Name' }, { value: 'size', label: 'Size' }]} />
-        </Row>
-        <Row key="paste_target" label="A paste becomes" hint="What Ctrl+V makes when nothing is focused. A picture always goes to Media.">
-          <Choice key="paste_target" map={v => (v === 'todo' ? 'todo' : 'note')}
-                  options={[{ value: 'note', label: 'Note', icon: 'note' }, { value: 'todo', label: 'Todo', icon: 'todo' }]} />
         </Row>
         <Row key="project_groups" label="Groups of projects"
              hint={'Headings in the sidebar that fold, each holding the projects dragged onto it. Off: one list.'
@@ -351,11 +324,8 @@
         </Row>
       </div>
 
-      <div class="label">Launch &amp; search</div>
+      <div class="label">Search</div>
       <div class="panel">
-        <Row key="launch_splash" label="Show the sync on a launch screen" hint="Off: Sijil opens straight away and reads Claude's sessions in the background.">
-          <Toggle key="launch_splash" />
-        </Row>
         <Row key="search_history" label="Recent searches"
              hint={(app.settings.search_history || []).length
                ? `Search Everywhere remembers your last ${plural((app.settings.search_history || []).length, 'search', 'searches')} to pick from.`
@@ -400,18 +370,11 @@
           <Choice key="default_range" options={[{ value: 'today', label: 'Today' }, { value: 'week', label: 'This week' },
             { value: 'month', label: 'This month' }, { value: 'all', label: 'All time' }]} />
         </Row>
-        <Row key="collapse_threshold" label="Fold a long response after" hint="Longer ones show their start and a Show all.">
-          <Choice key="collapse_threshold" options={[{ value: 800, label: '800' }, { value: 1400, label: '1,400' },
-            { value: 3000, label: '3,000 chars' }, { value: 0, label: 'Never' }]} />
-        </Row>
         <Row key="entries_expanded" label="Open long responses expanded" hint="The expand and collapse button on the Sessions toolbar sets this too: what you chose last is how they open next time.">
           <Toggle key="entries_expanded" />
         </Row>
         <Row key="keep_command_output" label="Keep what each command printed" hint="Its start and its end. Off: logs read from now on keep the command lines only. Settings › Backups can remove what is kept.">
           <Toggle key="keep_command_output" />
-        </Row>
-        <Row key="search_expand" label="Searching opens every match in full" hint="And lands on the first hit, instead of showing the matching lines as excerpts.">
-          <Toggle key="search_expand" />
         </Row>
       </div>
 
@@ -540,16 +503,10 @@
         <Row key="note_format" label="A new note starts as" hint="Text is always being edited. Markdown reads rendered, and edits on E.">
           <Choice key="note_format" options={[{ value: 'text', label: 'Text', icon: 'fileText' }, { value: 'markdown', label: 'Markdown', icon: 'hash' }]} />
         </Row>
-        <Row key="note_dblclick_edit" label="Double-click a Markdown note to edit it" hint="Off: a double-click selects a word, as it does anywhere else.">
-          <Toggle key="note_dblclick_edit" />
-        </Row>
       </div>
 
       <div class="label">The editor</div>
       <div class="panel">
-        <Row key="note_full_width" label="Edit at full width" hint="A note being edited fills its pane. The reading width is for Read.">
-          <Toggle key="note_full_width" />
-        </Row>
         <Row key="note_wrap" label="Wrap long lines" hint="Also Word wrap in a note's ⋯ menu, or Alt+Z.">
           <Toggle key="note_wrap" />
         </Row>
@@ -590,12 +547,6 @@
                ? [skipped ? `${plural(skipped, 'screenshot')} skipped one by one` : '', clearedAt ? `cleared ${fmtDate(clearedAt)}` : ''].filter(Boolean).join(' · ') + '.'
                : 'Nothing - every recent screenshot is offered.'}>
           <button class="btn btn-sm" disabled={!skipped && !clearedAt} onclick={showHiddenShots}>Show them again</button>
-        </Row>
-      </div>
-      <div class="label">The grid</div>
-      <div class="panel">
-        <Row key="media_tile" label="Tile size" hint="Also from the size control above the grid.">
-          <Choice key="media_tile" options={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} />
         </Row>
       </div>
 

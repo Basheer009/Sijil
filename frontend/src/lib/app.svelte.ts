@@ -20,15 +20,15 @@ import { splash } from './splash';
  * one project behaves differently. Read every one of these through
  * `app.setting(key)`, never `app.settings[key]`. */
 export const OVERRIDABLE = [
-  'project_tab', 'default_range', 'read_width', 'paste_target', 'entries_expanded',
-  'note_wrap', 'note_line_numbers', 'note_format', 'note_full_width',
-  'note_dblclick_edit', 'scratch_font_size', 'note_margins', 'hidden_tabs',
+  'project_tab', 'default_range', 'read_width', 'entries_expanded',
+  'note_wrap', 'note_line_numbers', 'note_format',
+  'scratch_font_size', 'note_margins', 'hidden_tabs',
   'claude_launchers',
 ] as const;
 export type Overridable = (typeof OVERRIDABLE)[number];
 
 const DEFAULT_SETTINGS = {
-  theme: 'dark', entry_font_size: 13, collapse_threshold: 1400, read_width: 1100,
+  theme: 'dark', entry_font_size: 13, read_width: 1100,
   tab_by_place: {}, place_overrides: {}, search_history: [],
 } as unknown as Settings;
 
@@ -231,11 +231,7 @@ class App {
     // filed before prompts were kept.
     const welcome = !!this.firstRun.migrated;
     const sync = !this.focused && (welcome || this.settings.sync_sessions_on_launch);
-    if (!sync || !this.settings.launch_splash) {
-      splash.hide();
-      if (sync) this.syncSessions({ quiet: true, rescan: welcome, launch: true });
-      return;
-    }
+    if (!sync) { splash.hide(); return; }
     splash.allowSkip(1600);
     await this.syncSessions({ quiet: true, rescan: welcome, launch: true, splash: true });
     splash.hide();

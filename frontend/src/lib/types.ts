@@ -91,15 +91,11 @@ export interface Settings {
   note_line_numbers: boolean;
   scratch_font_size: number;
   last_seen_version: string;
-  collapse_threshold: number;
   entries_expanded: boolean;
   search_history: string[];
-  search_expand: boolean;
   project_order: string;
   default_range: string;
-  paste_target: string;
   sync_sessions_on_launch: boolean;
-  launch_splash: boolean;
   [key: string]: any;
 }
 

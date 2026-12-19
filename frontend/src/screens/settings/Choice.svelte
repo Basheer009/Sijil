@@ -1,7 +1,7 @@
 <!--
   One of a few values, side by side - for a setting with two to four choices
   short enough to read at a glance. Values compare as strings, so a numeric
-  setting (`collapse_threshold`) works as well as a word.
+  setting (`backups_keep`) works as well as a word.
 -->
 <script lang="ts">
   import Icon from '../../ui/Icon.svelte';

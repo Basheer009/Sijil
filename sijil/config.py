@@ -174,7 +174,6 @@ DEFAULTS: dict[str, Any] = {
     "scratch_font_size": 13,
     # The newest version whose "What's new" the user has seen.
     "last_seen_version": "",
-    "collapse_threshold": 1400,       # characters before a response gets "show all"
     # Whether a long response opens collapsed or expanded. The toolbar's
     # expand-all / collapse-all overrides it until the next project is opened.
     "entries_expanded": False,
@@ -183,9 +182,6 @@ DEFAULTS: dict[str, Any] = {
     # The MCP tools a Claude Code session may not use (3.13, Settings › MCP),
     # by name. Sijil refuses them; SijilMCP leaves them out of its list.
     "mcp_tools_off": [],
-    # While searching: open every matching response in full and land on the
-    # first hit, instead of showing the matching lines as excerpts.
-    "search_expand": False,
     # The rail is ordered by when work last happened, not by when a project was
     # made: activity | manual | name | size.
     "project_order": "activity",
@@ -193,15 +189,10 @@ DEFAULTS: dict[str, Any] = {
     # hundreds of responses a week, so "everything, newest first" buries this
     # week's work under a year of it.
     "default_range": "week",          # today | week | month | all
-    # What a paste with nothing focused becomes: note | todo. ("scratch",
-    # stored before 2.5, reads as note.)
-    "paste_target": "note",
     # v3 notes. A note is plain text - always edited, no Read view - unless
     # it is Markdown, which reads rendered and edits on E. `note_format` is
     # what a new note starts as: text | markdown.
     "note_format": "text",
-    # A note being edited fills the pane; the reading width is Read's.
-    "note_full_width": True,
     # A project whose folder moved while the user had renamed it: the new
     # folder name, offered once in its header ({pid: name}).
     "folder_moves": {},
@@ -217,9 +208,6 @@ DEFAULTS: dict[str, Any] = {
     # none. None puts the text right after the line numbers and runs it up
     # to the scrollbar.
     "note_margins": "comfortable",
-    # Double-click in a Markdown note's Read view edits it. Off, a
-    # double-click selects a word, as it does anywhere else.
-    "note_dblclick_edit": True,
     # The note's bar: which actions sit on it; the rest are in its ⋯ menu.
     # find, replace, wrap, numbers, pin, copy, todo, link, archive, delete,
     # format.
@@ -236,8 +224,6 @@ DEFAULTS: dict[str, Any] = {
     # Closing the main window leaves Sijil in the tray instead of quitting
     # (3.10); the tray's menu quits.
     "keep_running": False,
-    # The launch screen that shows the sync's progress before the app opens.
-    "launch_splash": True,
     # Set once every session log has been read for the images the user showed
     # Claude - the first launch of 2.4 does that, behind the launch screen.
     "media_backfilled": False,

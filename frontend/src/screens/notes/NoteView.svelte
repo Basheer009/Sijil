@@ -24,7 +24,6 @@
   const editing = $derived(notes.editing);
   const onBar = $derived(new Set<string>(app.settings.note_toolbar || DEFAULT_TOOLBAR));
   const barTools = $derived(TOOLS.filter(t => onBar.has(t.key) && (!t.editOnly || editing)));
-  const fullWidth = $derived(!!app.setting('note_full_width'));
   const lineNumbers = $derived(!!app.setting('note_line_numbers'));
 
   // "Put the cursor in the editor" - once the editor is showing.
@@ -58,11 +57,6 @@
       notes.mode = 'edit';
     })();
     return true;
-  }
-
-  function onReadDblClick() {
-    // Off, a double-click selects a word - as it does anywhere else.
-    if (app.setting('note_dblclick_edit')) noteUI.edit();
   }
 
   const savingLabel = $derived(({ editing: 'Editing…', saving: 'Saving…', saved: 'Saved' } as Record<string, string>)[notes.saving] || '');
@@ -101,9 +95,7 @@
 
     <!-- the header: title (or its file), folder, links -->
     <div class="shrink-0 px-6 pt-4 pb-3" class:border-b={editing} class:border-line={editing} class:hidden={!editing}>
-      <div class={fullWidth ? 'w-full' : 'read-col mx-auto'}>
-        {@render head(true)}
-      </div>
+      {@render head(true)}
     </div>
 
     <FindBar find={noteUI.find} lines={noteUI.status.lines} ongoto={line => editor?.gotoLine(line)} />
@@ -113,7 +105,7 @@
             wrap={!!app.setting('note_wrap')} {lineNumbers} complete={!!app.setting('note_complete')} fontSize={app.setting('scratch_font_size') || 13}
             lang={n.plain ? 'text' : 'markdown'} placeholder={n.plain ? 'Write, or paste a log…' : 'Write in Markdown…'}
             onstatus={s => (noteUI.status = s)} onblur={() => notes.flush()}
-            class="flex-1 min-h-0 is-prose margins-{app.setting('note_margins') || 'comfortable'} {fullWidth ? '' : 'is-column'} {lineNumbers ? 'has-gutter' : ''} {editing ? '' : 'hidden!'}" />
+            class="flex-1 min-h-0 is-prose margins-{app.setting('note_margins') || 'comfortable'} {lineNumbers ? 'has-gutter' : ''} {editing ? '' : 'hidden!'}" />
 
     {#if editing}
       <div class="statusbar">
@@ -134,7 +126,7 @@
       <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">
         <div class="read-col mx-auto px-10 pt-8 pb-24">
           {@render head(false)}
-          <div data-note-id={n.id} data-pid={n.project_id || 0} role="presentation" ondblclick={onReadDblClick}>
+          <div data-note-id={n.id} data-pid={n.project_id || 0} role="presentation" ondblclick={() => noteUI.edit()}>
             <div class="prose text-[14px]!">{@html notes.html({ ...n, body: notes.draft })}</div>
             {#if !notes.draft.trim()}
               <button class="text-[13px] text-ink-4 hover:text-ink-2" onclick={() => noteUI.edit()}>Empty — press <kbd>E</kbd> or click to write.</button>
@@ -159,7 +151,7 @@
              oninput={() => notes.queue()}
              onkeydown={e => { if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); noteUI.focusEditor(); } }}>
     {:else if n.title}
-      <h1 class="doc-title" dir={dirOf(n.title)} ondblclick={onReadDblClick}>{n.title}</h1>
+      <h1 class="doc-title" dir={dirOf(n.title)} ondblclick={() => noteUI.edit()}>{n.title}</h1>
     {/if}
     <div class="note-meta {edit ? 'mt-1.5' : 'mt-2 mb-5'}">
       <div class="relative inline-flex items-center gap-1">

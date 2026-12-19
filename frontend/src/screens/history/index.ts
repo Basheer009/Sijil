@@ -24,7 +24,7 @@ registerTab({
   leave: () => history.remember(),
   reset: () => history.reset(),
   placeholder: () => `Search sessions in ${app.project?.name || ''}…`,
-  onSearch: () => history.reload(!!app.q.trim() && !!app.settings.search_expand),
+  onSearch: () => history.reload(),
   // Enter walks the hits; Shift+Enter walks back.
   onSearchEnter: e => history.gotoHit(e.shiftKey ? -1 : 1),
   hits: () => (history.searching && !history.commandsOnly ? { pos: history.pos, count: history.count } : null),
