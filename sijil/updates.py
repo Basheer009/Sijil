@@ -1,5 +1,5 @@
 """Whether a newer Sijil is out (3.17). Asked of GitHub's public releases
-page, and only when the user said yes or pressed *Check now*: Sijil makes no
+page, and only after a yes, or on *Check now*: Sijil makes no
 request nobody asked for. GitHub sees an address asking for a file anyone can
 read - nothing about the person, the notebook or the version they run."""
 

@@ -163,7 +163,7 @@ const SHOTS = {
     const pid = (await ids(page)).lantern;
     await page.evaluate(p => window.__sijil.go(p, 'responses'), pid);
     await page.waitForTimeout(400);
-    await page.keyboard.press('Control+Shift+F');
+    await page.keyboard.press('Control+k');
     await page.waitForSelector('.ev-row, input', { timeout: 5000 });
     await page.keyboard.type('light', { delay: 40 });
     await page.waitForSelector('.ev-row');
@@ -189,7 +189,7 @@ const SHOTS = {
     await page.waitForTimeout(1500);
   },
   async cleanup(page) {
-    await page.evaluate(() => window.__sijil.act('claudeSettings', false, 'gone'));
+    await page.evaluate(() => window.__sijil.act('openTool', 'gone'));
     await page.waitForSelector('button.head');
     await page.locator('button.head', { hasText: 'tidepool-old' }).click();
     await page.waitForTimeout(1500);
@@ -276,7 +276,7 @@ async function gif(browser, url) {
   await click(page.locator('.steps-bar').first());                          // what Claude ran
   await page.waitForTimeout(1500);
   await page.mouse.move(at.x + 300, at.y - 140, { steps: 12 });
-  await page.keyboard.press('Control+Shift+F');                             // Search everywhere
+  await page.keyboard.press('Control+k');                                   // the search box
   await page.waitForTimeout(500);
   await page.keyboard.type('light', { delay: 150 });
   await page.waitForSelector('.ev-row');

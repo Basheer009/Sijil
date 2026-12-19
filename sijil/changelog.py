@@ -3,7 +3,7 @@
 Kept in Python rather than in a markdown file so the frontend gets it as data
 in the bootstrap, and so the version it describes can never drift from
 `__version__`. Newest first. A release shows once, on the first launch that
-runs it, and stays readable from Settings and the palette afterwards.
+runs it, and stays readable from Settings and the search box afterwards.
 """
 
 from __future__ import annotations
@@ -13,6 +13,47 @@ from typing import Any
 from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
+    {
+        "version": "3.17.0",
+        "date": "2026-12-19",
+        "title": "Tidier: less to look at, easier to find",
+        "sections": [
+            {"heading": "The sidebar", "items": [
+                "Projects sort themselves: the ones with Claude open first, then this week's, then the rest "
+                "behind one row. With a dozen projects or fewer it is one short list. Groups of your own "
+                "(Settings › General) still come instead, if you use them.",
+                "A project says whether Claude is working there or waiting for you.",
+            ]},
+            {"heading": "One search box", "items": [
+                "Ctrl+K finds everything: projects and commands first, then your sessions, notes, todos, "
+                "pictures and docs. Ctrl+Shift+F opens the same box for what is written only.",
+            ]},
+            {"heading": "Tools", "items": [
+                "A page for the jobs you need now and then: which Claude folders Sijil reads, the docs of "
+                "every project, Clean up, what changed in Claude Code's settings, backups, and whether there "
+                "is a newer Sijil.",
+            ]},
+            {"heading": "A newer version", "items": [
+                "Sijil can look once a day whether a newer version is out, and say so quietly in the sidebar. "
+                "It asks you first, and does nothing until you say yes.",
+            ]},
+            {"heading": "Shorter menus, calmer pages", "items": [
+                "Menus keep the few things used most, and each action is in one place. Text or Markdown, word "
+                "wrap and line numbers are in the strip under a note.",
+                "The page is lighter than the sidebar, with fewer lines, and small text is easier to read in "
+                "both themes.",
+                "The box that offers new screenshots is off until you switch it on, in Settings › Media.",
+            ]},
+            {"heading": "Gone, with nothing lost", "items": [
+                "The Library: each of its files is a note now, in a folder called Library in General.",
+                "Tabs inside Commands: each is a group now.",
+                "A picture's title went to the start of its caption. Pictures are no longer pinned.",
+                "Also gone: three AI extras (related by AI, linking todos, the summary of the day), the note "
+                "bar you could rearrange, two todo filters, and some settings that now keep their usual value.",
+                "A copy of your notebook from before this is in Tools › Backup & restore, marked pre-3.17.",
+            ]},
+        ],
+    },
     {
         "version": "3.16.1",
         "date": "2026-12-13",

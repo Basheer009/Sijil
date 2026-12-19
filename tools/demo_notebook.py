@@ -1224,6 +1224,7 @@ def build_notebook(target: Path, code: Path, written: list[dict], pictures: dict
     db = Database()
     db.set_settings({
         "last_seen_version": __version__,      # no What's new over the pictures
+        "update_check": "off",                 # and no request to GitHub
         "sync_sessions_on_launch": False,      # the pictures stay the same
         "backup_on_launch": False,
         "media_backfilled": True, "prompts_full": True, "steps_read": True, "messages_read": True,
@@ -1274,7 +1275,7 @@ def build_notebook(target: Path, code: Path, written: list[dict], pictures: dict
     for project, key, title, origin, day in (("lantern", "level", "Level 3 light", "paste", 0.4),
                                              ("pantry", "card", "Recipe card wireframe", "file", 3.0)):
         stored = media.store(pictures[key])
-        mid, _ = db.add_media(pid[project], stored, origin=origin, title=title,
+        mid, _ = db.add_media(pid[project], stored, origin=origin, caption=title,
                               occurred_at=min(at(day, 15), NOW - 3600))
         media_ids[title] = int(mid)
 

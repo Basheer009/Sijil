@@ -107,7 +107,7 @@ line where it is.
 
 A screen never edits the shell. From its own `screens/<name>/index.ts` it
 registers what it adds (`registerTab`, `registerKind`, `registerSheet`,
-`registerView`, `registerSlot` in `lib/registry.ts`), and it calls other screens
+`registerView`, `registerTool`, `registerSlot` in `lib/registry.ts`), and it calls other screens
 only through actions: `app.provide('name', fn)` in one, `app.act('name', ...)`
 in another. `screens/index.ts` imports each screen once.
 

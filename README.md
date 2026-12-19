@@ -55,28 +55,29 @@ a window of its own.
 
 Around them:
 
-- **Search everywhere** (`Ctrl`+`Shift`+`F`): sessions, notes, todos,
-  pictures, docs and memory of every project at once, in English and Arabic,
-  with `"phrases"` and `-exclusions`.
+- **One search box** (`Ctrl`+`K`): any project or command, and the sessions,
+  notes, todos, pictures, docs and memory of every project at once, in English
+  and Arabic, with `"phrases"` and `-exclusions`.
 - **Dashboard** (`D`): the sessions open now, the week against the last one,
   open todos, the commands you run most.
 - **Claude Code's settings** (Settings › Claude Code): model, context size,
   MCP servers, plugins, skills and agents, for every project or for one, each
-  explained in plain words. What changed and when, with a way back. And a
+  explained in plain words.
+- **Tools**: what changed in those settings and when, with a way back; a
   clean-up of folders that are gone, one at a time, showing what is kept about
-  each before you choose what to delete.
+  each before you choose what to delete; the docs of every project; backups.
 - **Claude can use it too.** Over MCP a session can search and read your
   notes, todos and past sessions, and add its own ([below](#claude-using-sijil-mcp)).
-- **AI on request**, off until you switch it on: titles, related notes, todos
-  from a text, questions about an answer. Asked of your own Claude Code or of a
+- **AI on request**, off until you switch it on: titles, todos from a
+  text, questions about an answer. Asked of your own Claude Code or of a
   local model through Ollama.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Sessions](assets/screenshots/sessions-light.png) | ![Search everywhere](assets/screenshots/search-light.png) |
-| **Sessions**: every turn of a project, with the commands Claude ran | **Search everywhere**: sessions, notes, todos and docs at once |
+| ![Sessions](assets/screenshots/sessions-light.png) | ![Search](assets/screenshots/search-light.png) |
+| **Sessions**: every turn of a project, with the commands Claude ran | **Search**: a project, a command, or words from anything |
 | ![Notes](assets/screenshots/notes-light.png) | ![Dashboard](assets/screenshots/dashboard-light.png) |
 | **Notes**: text or Markdown, in a real editor | **Dashboard**: what is open now, this week against the last |
 | ![Claude Code's settings](assets/screenshots/claude-settings-light.png) | ![Clean up](assets/screenshots/cleanup-light.png) |
@@ -105,7 +106,9 @@ instead (portable). *Export* writes a project out as plain files.
 
 **What leaves your machine:** nothing, unless you switch AI on. Then the text
 you ask about goes to your own Claude Code, or to the Ollama you point it at.
-There is no telemetry.
+There is no telemetry. If you say yes when it asks, Sijil looks once a day on
+GitHub for the number of its newest version; GitHub sees your IP address, and
+nothing about you or your notebook.
 
 **What Sijil writes outside its folder:** the session logs are only read.
 Claude Code's settings change when you change one in Settings, one value at a
@@ -143,8 +146,8 @@ General): SijilMCP never opens the notebook itself, it asks the running Sijil.
 
 | Key | |
 |---|---|
-| `Ctrl` `K` | jump to a project, or run any command |
-| `Ctrl` `Shift` `F` | search everywhere |
+| `Ctrl` `K` | a project, a command, or words from anything in Sijil |
+| `Ctrl` `Shift` `F` | the same box, for what is written only |
 | `/` or `Ctrl` `F` | search this tab; `Enter` and `F3` step through the matches |
 | `1` – `9`, `Ctrl` `Tab` | the tabs, as they stand in the bar |
 | `Ctrl` `V` | capture what you copied, from anywhere |
@@ -152,7 +155,7 @@ General): SijilMCP never opens the notebook itself, it asks the running Sijil.
 | `E` | edit the open note; `Esc` to read it again |
 | `↑` `↓` `←` `→` | walk the list on Notes, Docs and Scratchpad |
 | `R` | read this project's new sessions |
-| `D` / `Ctrl` `D` | the Dashboard of this project / of all |
+| `D` | the Dashboard of this project |
 | `M` | docs and memory of every project |
 | `Ctrl` `Shift` `N` | this project in a window of its own |
 | `Ctrl` `B` | fold the sidebar |
