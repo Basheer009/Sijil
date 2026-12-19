@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
   tab_by_place: {}, place_overrides: {}, search_history: [],
 } as unknown as Settings;
 
-export type View = 'place' | 'dashboard';
+export type View = 'place' | 'dashboard' | 'tools';
 
 /** What a Claude Code session wrote through SijilMCP (3.11). */
 export interface OutsideChange { kind: 'note' | 'todo' | 'sync'; action: 'added' | 'appended' | 'done' | 'reopened';
@@ -55,6 +55,8 @@ class App {
   commandHideGroups = $state<[string, string[]][]>([]);
   ranges = $state<{ key: string; label: string }[]>([]);
   stats = $state<Record<string, number>>({});
+  /** A newer Sijil, when a check found one (3.17); `version` '' is none. */
+  update = $state<{ version: string; title?: string; url?: string; winget?: boolean }>({ version: '' });
   projects = $state<Project[]>([]);
   /** The rail's groups of projects (3.8), in their order. */
   groups = $state<ProjectGroup[]>([]);
@@ -183,6 +185,7 @@ class App {
       this.colorOrder = data.color_order || data.colors;
       this.commandHideGroups = data.command_hide_groups || [];
       this.claudeMemAvailable = !!data.claude_mem;
+      this.update = { version: '', ...data.update };
       this.ranges = data.ranges || [];
       this.tags = data.tags || [];
       this.todoCounts = data.todos || this.todoCounts;
@@ -225,6 +228,7 @@ class App {
     }
     this.autoSync();
     this.watchLive();
+    this.watchUpdates();
     // Syncing is the main window's job: two windows reading a gigabyte of
     // session logs at once helps nobody. The launch that converted a v1
     // notebook rescans once, which fills in the prompt of every response
@@ -751,6 +755,26 @@ class App {
     this.refreshLive();
     this.liveTimer = setInterval(() => this.refreshLive(), 10_000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refreshLive(); });
+  }
+
+  /** Ask GitHub for the newest version. The page does it once a day, and only
+   *  after a yes; `quiet` then says nothing when there is no answer. */
+  async checkUpdate({ quiet = false } = {}) {
+    try {
+      const r = await POST('/api/update/check', {});
+      this.settings.update_checked_at = Date.now() / 1000;
+      this.update = { version: '', ...r.found };
+      if (!quiet && !this.update.version) this.say(`Sijil ${this.version} is the newest there is.`, 'sage');
+    } catch (error) { if (!quiet) this.fail(error); }
+  }
+
+  private watchUpdates() {
+    if (this.focused) return;
+    const due = () => {
+      if (this.settings.update_check === 'on' && Date.now() / 1000 - Number(this.settings.update_checked_at || 0) > 86_400) this.checkUpdate({ quiet: true });
+    };
+    setTimeout(due, 5000);
+    setInterval(due, 3_600_000);
   }
 
   async refreshLive() {

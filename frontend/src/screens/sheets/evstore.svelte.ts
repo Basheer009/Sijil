@@ -1,4 +1,4 @@
-/* Search Everywhere (Ctrl+Shift+F), from anywhere. Every kind of thing at
+/* What the search box finds (Ctrl+K, Ctrl+Shift+F), from anywhere. Every kind of thing at
  * once - responses, notes, todos, pictures, and the docs and
  * memory on disk - best matches first, each group with its total. The header
  * box stays what it was: a search of the tab on screen.
@@ -75,6 +75,9 @@ class Everywhere {
   /** Typing: wait for a pause, the way v2's `debounce.200ms` did. */
   queue() {
     clearTimeout(this.timer);
+    // The first row again now, not when the answer comes: by then the arrows
+    // may have moved.
+    this.idx = 0;
     // The spinner from the first key (3.6), not from the end of the pause.
     this.loading = this.q.trim().length >= 2;
     this.timer = setTimeout(() => this.run(), 200);
@@ -84,7 +87,6 @@ class Everywhere {
     clearTimeout(this.timer);
     const q = this.q.trim();
     const kind = this.kind;
-    this.idx = 0;
     if (q.length < 2) {
       this.groups = [];
       this.files = null;
@@ -140,6 +142,7 @@ class Everywhere {
 
   setKind(kind: string) {
     this.kind = this.kind === kind ? '' : kind;
+    this.idx = 0;
     this.run();
   }
 
@@ -148,6 +151,7 @@ class Everywhere {
     const order = ['', ...this.kinds.filter(k => k.count).map(k => k.key)];
     const at = order.indexOf(this.kind);
     this.kind = order[(at + delta + order.length) % order.length];
+    this.idx = 0;
     this.run();
   }
 

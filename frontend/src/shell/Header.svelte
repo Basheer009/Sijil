@@ -150,8 +150,7 @@
           {#if app.focused}
             <!-- No rail in a project window, so its way out is up here. -->
             <div class="flex items-center gap-1 mr-1">
-              <button class="icon-btn" title="Jump to…  (Ctrl+K)" onclick={() => app.openSheet('palette')}><Icon name="command" size={15} /></button>
-              <button class="icon-btn" title="Search everywhere  (Ctrl+Shift+F)" onclick={() => app.openSheet('everywhere')}><Icon name="searchAll" size={16} /></button>
+              <button class="icon-btn" title="Search or jump to  (Ctrl+K)" onclick={() => app.openSheet('search')}><Icon name="searchAll" size={16} /></button>
               <button class="icon-btn" title="Open the main window  (Ctrl+Shift+N)" onclick={() => app.openWindow(null)}><Icon name="window" size={16} /></button>
               <span class="w-px h-4 bg-line mx-1"></span>
             </div>

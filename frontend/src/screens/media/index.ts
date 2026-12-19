@@ -40,7 +40,7 @@ registerSheet({
 // Returns the pictures it made (each with `created`) - the notes editor
 // writes `![title](media:ID)` for what it pasted.
 app.provide('uploadImages', (files: Iterable<File | null>, opts: { reveal?: boolean; pid?: number } = {}) => media.upload(files, opts));
-// The palette's "Paste an image" and "Add images…": into the place on screen.
+// The search box's "Paste an image" and "Add images…": into the place on screen.
 app.provide('pasteImage', () => media.pasteImage());
 app.provide('addImageFiles', (paths: string[] | null = null) => media.addFiles(paths));
 app.provide('openMedia', (id: number, ids: number[] | null = null) => media.open(id, ids));

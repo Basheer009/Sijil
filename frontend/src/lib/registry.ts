@@ -94,6 +94,22 @@ export interface SettingsPanelDef {
   props?: Record<string, unknown>;
 }
 
+/** A job done now and then, on the Tools page (3.17): one that opens its own
+ *  sheet (`run`), or one that shows in the page (`component`). */
+export interface ToolDef {
+  key: string;
+  order: number;
+  icon: string;
+  label: string;
+  blurb: string | (() => string);
+  /** Other words the search box finds it by. */
+  names?: string;
+  /** Its key, shown beside it there. */
+  keys?: string;
+  run?: () => unknown;
+  component?: Component<any>;
+}
+
 /** Pieces a screen adds to the shell's own regions. */
 export type SlotName = 'overlay';
 
@@ -102,6 +118,7 @@ export const views = new Map<string, ViewDef>();
 export const kinds = new Map<string, KindDef>();
 export const sheets = new Map<string, SheetDef>();
 export const settingsPanels = new Map<string, SettingsPanelDef>();
+export const tools = new Map<string, ToolDef>();
 export const slots = new Map<SlotName, Component[]>();
 
 export function registerTab(def: TabDef) { tabs.set(def.key, def); }
@@ -109,6 +126,7 @@ export function registerView(def: ViewDef) { views.set(def.key, def); }
 export function registerKind(def: KindDef) { kinds.set(def.kind, def); }
 export function registerSheet(def: SheetDef) { sheets.set(def.kind, def); }
 export function registerSettingsPanel(def: SettingsPanelDef) { settingsPanels.set(def.key, def); }
+export function registerTool(def: ToolDef) { tools.set(def.key, def); }
 export function registerSlot(name: SlotName, component: Component) {
   slots.set(name, [...(slots.get(name) || []), component]);
 }

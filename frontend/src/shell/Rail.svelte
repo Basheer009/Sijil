@@ -3,9 +3,9 @@
   strip (Ctrl+B) - which are different layouts, not the same one squeezed. A
   project in a window of its own has no rail: it is that project.
   Ctrl+click or a middle click opens a place in a window of its own.
-  Projects can sit in groups (3.8; since 3.10 only while Settings › General
-  says so): a heading that folds, takes a project dragged onto it, and has a
-  menu of its own.
+  Since 3.17 the projects sort themselves: the ones with Claude open, the ones
+  worked in this week, and the rest behind one row. Whoever made groups of
+  their own (3.8; Settings › General) sees those instead.
 -->
 <script lang="ts">
   import { app } from '$lib/app.svelte';
@@ -17,31 +17,44 @@
   import Menu from '../ui/Menu.svelte';
   import MenuItem from '../ui/MenuItem.svelte';
 
-  let filter = $state('');
-  const visible = $derived.by(() => {
-    const q = filter.trim().toLowerCase();
-    return q ? app.projects.filter(p => p.name.toLowerCase().includes(q)) : app.projects;
-  });
+  interface Section { key: string; group: ProjectGroup | null; label: string; items: Project[]; shown: Project[]; folded: boolean; toggle?: () => void }
+  const WEEK = 7 * 86400;
+  /** Up to this many projects fit in sight: no need to fold any away. */
+  const FEW = 12;
 
-  /* Groups (3.8): each group's projects, in the rail's order, then the
-   * projects in none. A folded group still shows the project on screen, so
-   * the rail never hides where you are. A filter opens every group. */
-  interface Section { group: ProjectGroup | null; items: Project[]; shown: Project[]; folded: boolean }
-  const sections = $derived.by((): Section[] => {
-    // Groups switched off (3.10): one list in the rail's order.
-    if (!app.groupsOn) return [{ group: null, items: visible, shown: visible, folded: false }];
+  /* The user's groups (3.8): each group's projects, in the rail's order, then
+   * the projects in none. A folded one still shows the project on screen, so
+   * the rail never hides where you are. */
+  function ownGroups(): Section[] {
     const known = new Set(app.groups.map(g => g.id));
-    const filtering = !!filter.trim();
     const out: Section[] = app.groups.map(g => {
-      const items = visible.filter(p => p.group_id === g.id);
-      const folded = !filtering && app.groupFolded(g.id);
-      return { group: g, items, folded, shown: folded ? items.filter(p => isHere(p.id)) : items };
-    }).filter(s => !filtering || s.items.length);
-    const rest = visible.filter(p => !p.group_id || !known.has(p.group_id));
-    out.push({ group: null, items: rest, shown: rest, folded: false });
+      const items = app.projects.filter(p => p.group_id === g.id);
+      const folded = app.groupFolded(g.id);
+      return { key: `g${g.id}`, group: g, label: g.name, items, folded, shown: folded ? items.filter(p => isHere(p.id)) : items };
+    });
+    const rest = app.projects.filter(p => !p.group_id || !known.has(p.group_id));
+    out.push({ key: 'rest', group: null, label: app.groups.length ? 'Not in a group' : 'Projects', items: rest, shown: rest, folded: false });
     return out;
+  }
+
+  const sections = $derived.by((): Section[] => {
+    if (app.groupsOn) return ownGroups();
+    const since = Date.now() / 1000 - WEEK;
+    const open = app.projects.filter(p => app.liveIn(p.id).length);
+    const others = app.projects.filter(p => !open.includes(p));
+    const few = app.projects.length <= FEW;
+    const week = few ? [] : others.filter(p => (p.last_activity || 0) > since);
+    const rest = others.filter(p => !week.includes(p));
+    const folded = !few && !app.settings.rail_all_open;
+    const plain = (key: string, label: string, items: Project[]): Section => ({ key, group: null, label, items, shown: items, folded: false });
+    return [
+      ...(open.length ? [plain('open', 'Claude is open', open)] : []),
+      ...(week.length ? [plain('week', 'This week', week)] : []),
+      { ...plain('rest', open.length || week.length ? 'Other projects' : 'Projects', rest), folded,
+        shown: folded ? rest.filter(p => isHere(p.id)) : rest,
+        toggle: few ? undefined : () => app.toggleSetting('rail_all_open') },
+    ];
   });
-  const grouped = $derived(app.groupsOn && app.groups.length > 0);
 
   /* Dragging a project onto a group: `text/sijil-project` only, so a
    * file from Explorer never lands here. `dropOn` is the
@@ -101,31 +114,18 @@
   {#if !app.settings.rail_collapsed}
     <div class="flex-1 min-h-0 flex flex-col">
       <div class="px-4 pt-4 pb-3 flex items-center gap-2.5">
-        <img src="/app/icon.png" alt="" class="app-mark w-8 h-8 shrink-0" draggable="false">
-        <div class="leading-tight min-w-0">
-          <div class="flex items-center gap-1.5">
-            <span class="font-display text-[15px] font-bold tracking-tight">Sijil</span>
-            <button class="ver-pill" onclick={() => app.openSheet('news')} title="Sijil {app.version} — what's new">
-              <span>v{app.version}</span>
-            </button>
-          </div>
-          <div class="text-[10.5px] text-ink-4 truncate">Claude's work, and yours</div>
-        </div>
+        <img src="/app/icon.png" alt="" class="app-mark w-7 h-7 shrink-0" draggable="false">
+        <span class="font-display text-[15px] font-bold tracking-tight">Sijil</span>
         <button class="icon-btn icon-btn-sm ml-auto -mr-1.5" title="Collapse the sidebar  (Ctrl+B)" onclick={() => app.toggleSetting('rail_collapsed')}>
           <Icon name="panelClose" size={15} />
         </button>
       </div>
 
       <div class="px-3">
-        <button class="jump" onclick={() => app.openSheet('palette')}>
+        <button class="jump" onclick={() => app.openSheet('search')}>
           <Icon name="search" size={14} />
-          <span>Jump to…</span>
+          <span>Search or jump to</span>
           <span class="ml-auto flex gap-0.5"><kbd>Ctrl</kbd><kbd>K</kbd></span>
-        </button>
-        <button class="jump mt-1.5" onclick={() => app.openSheet('everywhere')}>
-          <Icon name="searchAll" size={14} />
-          <span class="truncate">Search everywhere</span>
-          <span class="ml-auto flex gap-0.5 shrink-0"><kbd>Ctrl</kbd><kbd>⇧F</kbd></span>
         </button>
       </div>
 
@@ -135,70 +135,36 @@
           <Icon name="dashboard" size={15} class="text-accent" />
           <span>Dashboard</span>
         </button>
-        <div class="group relative">
-          <button class="rail-row" class:is-active={isHere(0)} class:is-away={away(0)} style="--c: var(--c-sky)"
-                  onclick={e => openPlace(0, e)} onauxclick={e => middle(0, e)}
-                  title={away(0) ? 'General is open in its own window - click to switch to it' : 'Notes, todos and pictures that belong to no project  (Ctrl+click: a window of its own)'}>
-            <Icon name="globe" size={15} class="text-tone-sky" />
-            <span>General</span>
-            {#if away(0)}
-              <Icon name="newWindow" size={12} class="away-mark group-hover:invisible" />
-            {:else}
-              <span class="rail-count group-hover:invisible">{(app.general.notes + app.general.todos) || ''}</span>
-            {/if}
-          </button>
-          <button class="icon-btn rail-win" title="Open General in a new window" onclick={e => { e.stopPropagation(); app.openWindow(0); }}>
-            <Icon name="newWindow" size={13} />
-          </button>
-        </div>
+        <button class="rail-row" class:is-active={isHere(0)} class:is-away={away(0)} style="--c: var(--c-sky)"
+                onclick={e => openPlace(0, e)} onauxclick={e => middle(0, e)}
+                title={away(0) ? 'General is open in its own window - click to switch to it' : 'Notes, todos and pictures that belong to no project  (Ctrl+click: a window of its own)'}>
+          <Icon name="globe" size={15} class="text-tone-sky" />
+          <span>General</span>
+          {#if away(0)}<Icon name="newWindow" size={12} class="away-mark" />{/if}
+        </button>
       </nav>
 
-      <!-- Only the project list scrolls (3.10): the heading and the filter
-           stay in sight. -->
-
-      <div class="shrink-0 px-3">
-        <div class="rail-head" class:is-drop={dropOn === 0} role="group" aria-label="Projects"
-             ondragover={e => over(e, 0)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, 0)}>
-          <span class="pl-[9px]">Projects</span>
-          <span class="flex items-center -mr-1">
-            {#if app.groupsOn}
-              <button class="icon-btn icon-btn-sm" title="New group of projects" onclick={() => app.startGroup()}>
-                <Icon name="layers" size={14} />
-              </button>
-            {/if}
-            <button class="icon-btn icon-btn-sm" title="New project" onclick={() => app.openSheet('project', { project: null })}>
-              <Icon name="plus" size={14} />
-            </button>
-          </span>
-        </div>
-        {#if app.projects.length > 10}
-          <div class="pb-1">
-            <input type="search" bind:value={filter} placeholder="Filter projects" class="field min-h-[28px]! h-7! text-[12px]!">
-          </div>
-        {/if}
+      <div class="flex-1 min-h-0 overflow-y-auto thin-scroll px-3 pb-3">
         {#if app.groupDraft && !app.groupDraft.id}
-          <div class="pb-1">
+          <div class="pt-3">
             <input class="field h-7! min-h-[28px]! text-[12.5px]!" placeholder="Name the group, then Enter"
                    value={app.groupDraft.name} use:autofocus onkeydown={draftKey} onblur={e => app.saveGroupDraft(e.currentTarget.value)}>
           </div>
         {/if}
-      </div>
-
-      <div class="flex-1 min-h-0 overflow-y-auto thin-scroll px-3 pb-3">
-        {#each sections as sec (sec.group?.id ?? 0)}
+        {#each sections as sec (sec.key)}
           {#if sec.group}
             {@const g = sec.group}
-            <div class="group relative mt-1" role="group" aria-label={g.name}
+            <div class="group relative mt-2" role="group" aria-label={g.name}
                  ondragover={e => over(e, g.id)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, g.id)}>
               {#if app.groupDraft?.id === g.id}
                 <input class="field h-7! min-h-[28px]! text-[12.5px]!" value={app.groupDraft.name} use:autofocus={'select'}
                        onkeydown={draftKey} onblur={e => app.saveGroupDraft(e.currentTarget.value)}>
               {:else}
-                <button class="group-row" class:is-drop={dropOn === g.id} onclick={() => app.foldGroup(g.id)}
+                <button class="rail-head" class:is-drop={dropOn === g.id} onclick={() => app.foldGroup(g.id)}
                         ondblclick={() => app.startRenameGroup(g)}
                         oncontextmenu={e => app.openContextMenu('rail-group', e, g)}
                         title="{sec.folded ? 'Open' : 'Fold'} {g.name} - drag a project here to add it">
-                  <Icon name="chevronRight" size={11} stroke={2.4} class="text-ink-4 fold-chev {sec.folded ? '' : 'is-open'}" />
+                  <Icon name="chevronRight" size={11} stroke={2.4} class="fold-chev {sec.folded ? '' : 'is-open'}" />
                   <span class="truncate">{g.name}</span>
                   <span class="rail-count group-hover:invisible">{sec.items.length || ''}</span>
                 </button>
@@ -214,34 +180,48 @@
                 Drag a project here
               </div>
             {/if}
-          {:else if grouped && sec.items.length}
-            <div class="group-row is-plain mt-1" class:is-drop={dropOn === 0} role="group" aria-label="Not in a group"
+          {:else}
+            {@const last = sec.key === 'rest'}
+            <div class="flex items-center mt-3" role="group" aria-label={sec.label}
                  ondragover={e => over(e, 0)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, 0)}>
-              <span class="w-[11px] shrink-0"></span>
-              <span class="truncate">Not in a group</span>
+              {#if sec.toggle}
+                <button class="rail-head" aria-expanded={!sec.folded} onclick={sec.toggle}
+                        title={sec.folded ? 'Show the projects quiet for a week or more' : 'Fold them away'}>
+                  <Icon name="chevronRight" size={11} stroke={2.4} class="fold-chev {sec.folded ? '' : 'is-open'}" />
+                  <span class="truncate">{sec.label}</span>
+                  <span class="rail-count">{sec.items.length}</span>
+                </button>
+              {:else}
+                <div class="rail-head" class:is-drop={dropOn === 0}>
+                  <span class="truncate">{sec.label}</span>
+                  {#if !last}<span class="rail-count">{sec.items.length}</span>{/if}
+                </div>
+              {/if}
+              {#if last}
+                {#if app.groupsOn}
+                  <button class="icon-btn icon-btn-sm" title="New group of projects" onclick={() => app.startGroup()}><Icon name="layers" size={14} /></button>
+                {/if}
+                <button class="icon-btn icon-btn-sm" title="New project" onclick={() => app.openSheet('project', { project: null })}><Icon name="plus" size={14} /></button>
+              {/if}
             </div>
           {/if}
           {#each sec.shown as p (p.id)}
             {@const open = app.liveIn(p.id)}
-            <div class="group relative" class:in-group={!!sec.group} draggable="true" role="listitem"
+            <div class:in-group={!!sec.group} draggable={app.groupsOn ? 'true' : 'false'} role="listitem"
                  ondragstart={e => dragStart(e, p)} ondragend={() => (dropOn = null)}
                  ondragover={e => over(e, sec.group?.id ?? 0)} ondrop={e => drop(e, sec.group?.id ?? 0)}>
-              <button class="rail-row" class:is-active={isHere(p.id)} class:is-away={away(p.id)} class:is-live={open.length > 0}
+              <button class="rail-row" class:is-active={isHere(p.id)} class:is-away={away(p.id)}
                       style="--c: var(--c-{p.color})"
                       onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}
                       oncontextmenu={e => app.openContextMenu('project', e, p)}
                       title={liveWords(open) + (away(p.id) ? `${p.name} is open in its own window - click to switch to it` : `${p.description || p.name} - Ctrl+click opens it in a new window`)}>
                 <span class="dot"></span>
                 <span class="truncate">{p.name}</span>
-                {#if open.length}<span class="live-dot rail-live" class:is-busy={open.some(x => x.status === 'busy')}></span>{/if}
-                {#if away(p.id)}
-                  <Icon name="newWindow" size={12} class="away-mark group-hover:invisible" />
-                {:else}
-                  <span class="rail-count group-hover:invisible">{p.response_count || ''}</span>
+                {#if open.length}
+                  {@const busy = open.some(x => x.status === 'busy')}
+                  <span class="rail-live" class:is-busy={busy}>{busy ? 'working' : 'waiting'}</span>
                 {/if}
-              </button>
-              <button class="icon-btn rail-win" title="Open in a new window" onclick={e => { e.stopPropagation(); app.openWindow(p.id); }}>
-                <Icon name="newWindow" size={13} />
+                {#if away(p.id)}<Icon name="newWindow" size={12} class="away-mark" />{/if}
               </button>
             </div>
           {/each}
@@ -255,19 +235,20 @@
 
       <div class="border-t border-line px-3 py-2.5">
         <button class="rail-row h-8!" onclick={() => app.syncSessions()} title="Read new responses from ~/.claude/projects">
-          <Icon name="refresh" size={14} class={app.syncing ? 'animate-spin' : ''} />
-          <span class="text-[12.5px]">{app.syncing ? 'Syncing with Claude…' : 'Sync from Claude'}</span>
+          <Icon name="refresh" size={15} class={app.syncing ? 'animate-spin' : ''} />
+          <span>{app.syncing ? 'Syncing…' : 'Sync'}</span>
           {#if app.lastSync && !app.syncing}<span class="rail-count">{fmtDate(app.lastSync)}</span>{/if}
         </button>
-        <div class="flex items-center justify-between mt-1.5 px-1">
-          <button class="icon-btn" title="Docs & memory of every project  (M)" onclick={() => app.act('openMemory')}><Icon name="book" size={16} /></button>
-          <button class="icon-btn" title="Claude sessions & links" onclick={() => app.act('openSessions')}><Icon name="link" size={16} /></button>
-          <button class="icon-btn" title="Backup & restore" onclick={() => app.openSheet('backups')}><Icon name="database" size={16} /></button>
-          <button class="icon-btn" title="Settings" onclick={() => app.openSheet('settings')}><Icon name="settings" size={16} /></button>
-          <button class="icon-btn" title={app.settings.theme === 'dark' ? 'Light theme' : 'Dark theme'} onclick={() => app.toggleTheme()}>
-            <Icon name={app.settings.theme === 'dark' ? 'sun' : 'moon'} size={16} />
+        {#if app.update.version}
+          <button class="rail-row h-8! text-accent!" onclick={() => app.act('openTool', 'updates')} title="A newer version of Sijil">
+            <Icon name="download" size={15} /><span class="text-[12.5px]">Sijil {app.update.version} is out</span>
           </button>
-        </div>
+        {/if}
+        <button class="rail-row h-8!" class:is-active={app.view === 'tools'} style="--c: var(--c-tan)" onclick={() => app.act('openTool')}
+                title="Folders, docs of every project, clean up, backups">
+          <Icon name="wand" size={15} /><span>Tools</span>
+        </button>
+        <button class="rail-row h-8!" onclick={() => app.openSheet('settings')}><Icon name="settings" size={15} /><span>Settings</span></button>
       </div>
     </div>
   {:else}
@@ -276,21 +257,22 @@
       <button class="mb-0.5" title="Expand the sidebar  (Ctrl+B)" onclick={() => app.toggleSetting('rail_collapsed')}>
         <img src="/app/icon.png" alt="" class="app-mark w-8 h-8" draggable="false">
       </button>
-      <button class="ver-pill text-[9px]! mb-1.5" onclick={() => app.openSheet('news')} title="Sijil {app.version} — what's new">v{app.version}</button>
-      <button class="icon-btn" title="Jump to…  (Ctrl+K)" onclick={() => app.openSheet('palette')}><Icon name="search" size={16} /></button>
-      <button class="icon-btn" title="Search everywhere  (Ctrl+Shift+F)" onclick={() => app.openSheet('everywhere')}><Icon name="searchAll" size={16} /></button>
+      <button class="icon-btn" title="Search or jump to  (Ctrl+K)" onclick={() => app.openSheet('search')}><Icon name="search" size={16} /></button>
+      <button class="icon-btn strip-btn" class:is-active={app.view === 'dashboard'} style="--c: var(--c-tan)" title="Dashboard  (D)" onclick={() => app.act('openDashboard')}>
+        <Icon name="dashboard" size={16} class="text-accent" />
+      </button>
       <button class="icon-btn strip-btn" class:is-active={isHere(0)} style="--c: var(--c-sky)" title="General" onclick={() => app.go(0)}>
         <Icon name="globe" size={16} class="text-tone-sky" />
       </button>
       <div class="w-6 h-px bg-line my-1.5"></div>
       <div class="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-1.5 w-full py-0.5">
-        {#each sections as sec, i (sec.group?.id ?? 0)}
-          {#if i && sec.shown.length}<div class="w-4 h-px bg-line my-0.5 shrink-0" title={sec.group?.name || 'Not in a group'}></div>{/if}
+        {#each sections as sec, i (sec.key)}
+          {#if i && sec.shown.length}<div class="w-4 h-px bg-line my-0.5 shrink-0" title={sec.label}></div>{/if}
           {#each sec.shown as p (p.id)}
             {@const open = app.liveIn(p.id)}
             <button class="rail-badge" class:is-active={isHere(p.id)} class:is-away={away(p.id)} class:is-live={open.length > 0}
                     class:is-busy={open.some(x => x.status === 'busy')} style="--c: var(--c-{p.color})"
-                    title="{liveWords(open)}{p.name}{sec.group ? ` · ${sec.group.name}` : ''} - Ctrl+click opens it in a new window" onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}>
+                    title="{liveWords(open)}{p.name}{sec.group ? ` · ${sec.label}` : ''} - Ctrl+click opens it in a new window" onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}>
               {initials(p.name)}
             </button>
           {/each}
@@ -298,11 +280,9 @@
       </div>
       <div class="w-6 h-px bg-line my-1.5"></div>
       <button class="icon-btn" title="Sync from Claude" onclick={() => app.syncSessions()}><Icon name="refresh" size={16} class={app.syncing ? 'animate-spin' : ''} /></button>
-      <button class="icon-btn" title="Docs & memory of every project  (M)" onclick={() => app.act('openMemory')}><Icon name="book" size={16} /></button>
+      <button class="icon-btn strip-btn" class:is-active={app.view === 'tools'} style="--c: var(--c-tan)" onclick={() => app.act('openTool')}
+              title={app.update.version ? `Tools - Sijil ${app.update.version} is out` : 'Tools'}><Icon name="wand" size={16} class={app.update.version ? 'text-accent' : ''} /></button>
       <button class="icon-btn" title="Settings" onclick={() => app.openSheet('settings')}><Icon name="settings" size={16} /></button>
-      <button class="icon-btn" title={app.settings.theme === 'dark' ? 'Light theme' : 'Dark theme'} onclick={() => app.toggleTheme()}>
-        <Icon name={app.settings.theme === 'dark' ? 'sun' : 'moon'} size={16} />
-      </button>
     </div>
   {/if}
 </aside>
@@ -324,19 +304,7 @@
 {/if}
 
 <style>
-  /* A group's heading: quieter than a project, louder than the section
-     label above it. */
-  .group-row {
-    display: flex; align-items: center; gap: 7px;
-    width: 100%; height: 28px; padding: 0 9px;
-    border-radius: 8px;
-    font-size: 12px; font-weight: 600; color: rgb(var(--text-3));
-    text-align: start;
-    transition: background-color .12s, color .12s;
-  }
-  button.group-row:hover { background: rgb(var(--surface-3) / .8); color: rgb(var(--text-1)); }
-  .group-row.is-plain { font-weight: 500; color: rgb(var(--text-4)); }
-  .group-row.is-drop, .group-empty.is-drop {
+  .group-empty.is-drop {
     background: rgb(var(--accent) / .16); box-shadow: inset 0 0 0 1px rgb(var(--accent) / .5);
   }
   .in-group :global(.rail-row) { padding-left: 22px; }

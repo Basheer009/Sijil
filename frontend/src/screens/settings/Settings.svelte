@@ -169,7 +169,7 @@
   }
 
   const KEYS: [string[], string][] = [
-    [['Ctrl', 'K'], 'jump'], [['Ctrl', 'Shift', 'F'], 'search everywhere'], [['Ctrl', 'Tab'], 'next tab'],
+    [['Ctrl', 'K'], 'search or jump to'], [['Ctrl', 'Shift', 'F'], 'search only'], [['Ctrl', 'Tab'], 'next tab'],
     [['Ctrl', 'Shift', 'N'], 'this place in a new window'], [['Ctrl', 'B'], 'sidebar'], [['/'], 'search this tab'],
     [['1…7'], 'tabs'], [['↑', '↓', '←', '→'], 'walk a list and its folders'], [['N'], 'new'],
     [['R'], 'refresh'], [['M'], 'docs of every project'], [['D'], "this place's dashboard"],
@@ -184,7 +184,7 @@
     ['sess', 'The last word also finds words it begins: session, sessions.'],
     ['ipboard', 'When no whole word matches, Sijil looks inside words: clipboard.'],
     ['#important', 'In Notes, the notes with that tag. In Sessions, pick a tag from the button beside the dates.'],
-    ['note 12 · todo:7 · turn 3345', 'In Search Everywhere, that item by its number - the one a Claude Code session uses (note:12).'],
+    ['note 12 · todo:7 · turn 3345', 'In the search box (Ctrl+K), that item by its number - the one a Claude Code session uses (note:12).'],
   ];
   const EDITOR_KEYS: [string[], string][] = [
     [['Ctrl', 'F'], 'find'], [['Ctrl', 'H'], 'replace'], [['Ctrl', 'G'], 'go to line'], [['Ctrl', 'D'], 'duplicate line'],
@@ -323,8 +323,8 @@
       <div class="panel">
         <Row key="search_history" label="Recent searches"
              hint={(app.settings.search_history || []).length
-               ? `Search Everywhere remembers your last ${plural((app.settings.search_history || []).length, 'search', 'searches')} to pick from.`
-               : 'Search Everywhere remembers your searches to pick from. None yet.'}>
+               ? `The search box remembers your last ${plural((app.settings.search_history || []).length, 'search', 'searches')} to pick from.`
+               : 'The search box remembers your searches to pick from. None yet.'}>
           <button class="btn btn-sm" disabled={!(app.settings.search_history || []).length}
                   onclick={() => app.setSetting('search_history', [])}>Clear</button>
         </Row>
@@ -653,6 +653,7 @@
         <Icon name="logo" size={18} class="text-accent" />
         <span class="text-[13px]">Sijil <span class="ver-pill cursor-default! ml-1">v{app.version}</span></span>
         <span class="flex-1"></span>
+        <button class="btn btn-sm" onclick={() => { app.closeSheet(); app.act('openTool', 'updates'); }}><Icon name="download" size={13} />{app.update.version ? `${app.update.version} is out` : 'Newer version?'}</button>
         <button class="btn btn-sm" onclick={() => app.openSheet('news')}><Icon name="sparkle" size={13} />What's new</button>
       </div>
       <div class="label">Keys</div>
@@ -678,7 +679,7 @@
         {/each}
       </div>
       <div class="text-[12px] text-ink-3 leading-relaxed mt-2.5 px-1 flex flex-col gap-1.5">
-        <p>The same rules in every box: the one at the top searches the tab on screen; <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd> searches everything, in every project. Capitals never matter.</p>
+        <p>The same rules in every box: the one at the top searches the tab on screen; <kbd>Ctrl</kbd><kbd>K</kbd> searches everything, in every project. Capitals never matter.</p>
         <p>Sessions and notes match whole words, the last word also as a beginning. Todos, commands, the Scratchpad, pictures, docs and memory match any part of a word.</p>
         <p>Not understood: regular expressions, <code>OR</code> (any one of the words), and <code>*</code> or <code>?</code> inside a word. Every word you type narrows the search; to find either of two things, search for each.</p>
       </div>

@@ -1,18 +1,16 @@
-/* The sheets screen: the command palette, Search Everywhere, the capture
+/* The sheets screen: the search box, the capture
  * sheet, What's new and the mover - the modals that belong to no one tab -
  * and the export. Registers itself with the shell; see CONTRIBUTING.md. */
 
 import { registerSheet } from '$lib/registry';
 import { app } from '$lib/app.svelte';
-import Palette from './Palette.svelte';
-import Everywhere from './Everywhere.svelte';
+import Search from './Search.svelte';
 import Capture from './Capture.svelte';
 import News from './News.svelte';
 import Move from './Move.svelte';
 import Export from './Export.svelte';
 
-registerSheet({ kind: 'palette', component: Palette });
-registerSheet({ kind: 'everywhere', component: Everywhere });
+registerSheet({ kind: 'search', component: Search });
 registerSheet({ kind: 'capture', component: Capture });
 registerSheet({ kind: 'news', component: News });
 registerSheet({ kind: 'move', component: Move });

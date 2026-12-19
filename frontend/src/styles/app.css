@@ -60,6 +60,8 @@
 
    Token names are ROLES, not lightness. `surface-0` is the page, `surface-3`
    the most raised thing on it, `text-1` the strongest text - in both themes.
+   `rail` is the sidebar: a step darker than the page, so the page is where
+   the light is (3.17).
    Nothing in the markup should ever have to know which theme is on. */
 
 :root,
@@ -69,19 +71,20 @@ html.dark {
      window read as one muddy brown.
      The neutrals now keep only a trace of warmth, sit a step lighter, and
      the accent is the one warm thing on the page. */
-  --surface-0: 30 29 27;
-  --surface-1: 36 34 32;
-  --surface-2: 42 40 37;
-  --surface-3: 52 49 46;
-  --surface-4: 66 62 58;
-  --line:      57 54 50;
-  --line-2:    82 78 72;
+  --rail:      30 29 27;
+  --surface-0: 36 34 32;
+  --surface-1: 41 39 36;
+  --surface-2: 47 45 41;
+  --surface-3: 56 53 49;
+  --surface-4: 70 66 61;
+  --line:      54 51 47;
+  --line-2:    86 81 75;
   --text-1:    240 237 232;
   /* Body copy sits a step below headings on purpose: at full contrast a wall
      of transcript blooms and reads as bold. */
   --text-2:    204 199 191;
-  --text-3:    160 154 145;
-  --text-4:    124 118 110;
+  --text-3:    170 164 155;
+  --text-4:    145 139 130;
   --accent:    214 171 118;
   --accent-hi: 234 199 154;
   --accent-lo: 146 117 80;
@@ -92,19 +95,20 @@ html.dark {
 
 html.light {
   /* Light: parchment. Same roles, inverted values. */
-  --surface-0: 246 241 233;
-  --surface-1: 251 248 243;
-  --surface-2: 255 254 251;
+  --rail:      246 241 233;
+  --surface-0: 255 254 251;
+  --surface-1: 252 250 245;
+  --surface-2: 248 244 237;
   --surface-3: 241 234 223;
   --surface-4: 230 220 205;
-  --line:      228 218 203;
+  --line:      233 225 212;
   --line-2:    205 189 167;
   --text-1:    40 30 21;
   --text-2:    74 60 46;
-  --text-3:    118 102 84;
-  --text-4:    152 136 116;
-  --accent:    164 113 52;
-  --accent-hi: 132 88 36;
+  --text-3:    101 87 71;
+  --text-4:    124 109 90;
+  --accent:    132 88 36;
+  --accent-hi: 104 67 24;
   --accent-lo: 216 192 156;
   --on-accent: 255 251 245;
   --shadow-strength: 0.13;
@@ -307,10 +311,7 @@ button.chip { cursor: pointer; }
 button.chip:hover { filter: brightness(1.12); }
 
 /* ── the rail ───────────────────────────────────────────────────────────── */
-.rail {
-  background: rgb(var(--surface-1));
-  border-right: 1px solid rgb(var(--line));
-}
+.rail { background: rgb(var(--rail)); }
 .rail-row {
   display: flex; align-items: center; gap: 9px;
   width: 100%;
@@ -331,14 +332,18 @@ button.chip:hover { filter: brightness(1.12); }
   box-shadow: inset 3px 0 0 rgb(var(--c, var(--accent)));
 }
 .rail-count { margin-inline-start: auto; font-size: 11px; color: rgb(var(--text-4)); font-variant-numeric: tabular-nums; }
+/* A heading in the rail - and, as a button, one that folds. */
 .rail-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 9px 6px;
-  font-size: 10.5px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase;
+  display: flex; align-items: center; gap: 6px;
+  flex: 1; min-width: 0; width: 100%; height: 26px; padding: 0 9px;
+  border-radius: 8px;
+  font-size: 11.5px; font-weight: 600; text-align: start;
   color: rgb(var(--text-4));
 }
+button.rail-head { cursor: pointer; transition: background-color .12s, color .12s; }
+button.rail-head:hover { background: rgb(var(--surface-3) / .7); color: rgb(var(--text-1)); }
 
-/* The command-palette opener, drawn as a search field. */
+/* What opens the search box, drawn as one. */
 .jump {
   display: flex; align-items: center; gap: 8px;
   width: 100%; height: 32px; padding: 0 9px;
@@ -353,13 +358,9 @@ button.chip:hover { filter: brightness(1.12); }
 
 /* ── the place's colour ───────────────────────────────────────────────── */
 /* `--place` is the colour of the project on screen (Header sets it on
-   <html>): a band along the top of its header and a wash under it. */
-.place-head {
-  background:
-    linear-gradient(180deg, rgb(var(--place, var(--accent)) / .10), rgb(var(--place, var(--accent)) / 0) 85%),
-    rgb(var(--surface-0));
-  box-shadow: inset 0 3px 0 rgb(var(--place, var(--accent)) / .9);
-}
+   <html>): its tile, the tab that is open, the row that is open. The band and
+   the wash along the top went in 3.17 - the sidebar says it too. */
+.place-head { background: rgb(var(--surface-0)); }
 
 /* ── tabs ───────────────────────────────────────────────────────────────── */
 /* Eight tabs and the search box outgrow a 1500 px window: the box gives way
@@ -608,7 +609,7 @@ button.chip:hover { filter: brightness(1.12); }
 .prose a { color: rgb(var(--accent)); text-decoration: underline; text-underline-offset: 2px; }
 .prose ul { padding-inline-start: 1.2em; }
 .prose li { margin-top: .3em; list-style: disc; }
-.prose li::marker { color: rgb(var(--accent-lo)); }
+.prose li::marker { color: rgb(var(--text-4)); }
 /* render.ts draws every list as one <ul>: a numbered item carries its number,
    an indented one its level. */
 .prose li.is-num::marker { content: attr(data-n) ". "; font-variant-numeric: tabular-nums; }
@@ -1206,14 +1207,6 @@ html.light .scrim { background: rgb(60 44 28 / .28); }
   background: rgb(var(--surface-0));
 }
 
-/* A rail row's "open in a new window" button, over its count on hover. */
-.rail-win {
-  position: absolute; right: 3px; top: 3px;
-  width: 24px !important; height: 24px !important;
-  display: none;
-}
-.group:hover > .rail-win { display: grid; }
-
 /* A day heading is a button now: click to fold the day. */
 button.day-head { width: 100%; text-align: start; cursor: pointer; align-items: center; }
 button.day-head:hover .day-head-label { color: rgb(var(--accent-hi)); }
@@ -1578,10 +1571,11 @@ html.light .viewer { background: rgb(30 22 15 / .93); }
 @keyframes live-pulse { 50% { box-shadow: 0 0 0 5px rgb(var(--c-sage) / .05); } }
 @media (prefers-reduced-motion: reduce) { .live-dot.is-busy { animation: none; } }
 /* A project with a Claude session open now (3.14): its name in full strength
-   and a dot after it - pulsing while Claude works; the collapsed rail's badge
-   carries the dot in its corner. */
-.rail-row.is-live { color: rgb(var(--text-1)); font-weight: 600; }
-.rail-live { width: 7px; height: 7px; margin-inline-start: 2px; }
+   and what Claude does there after it; the collapsed rail's badge carries a
+   dot in its corner. */
+.rail-live { margin-inline-start: auto; flex: none; font-size: 11px; font-weight: 400; color: rgb(var(--text-4)); }
+.rail-live.is-busy { color: rgb(var(--c-sage)); }
+.rail-live + .away-mark { margin-inline-start: 0; }
 .rail-badge.is-live { position: relative; }
 .rail-badge.is-live::after {
   content: ''; position: absolute; top: 3px; inset-inline-end: 3px; width: 7px; height: 7px; border-radius: 99px;

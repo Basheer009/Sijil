@@ -6,7 +6,7 @@
 import { app } from '$lib/app.svelte';
 import { GET, POST } from '$lib/api';
 
-export type Section = 'settings' | 'mcp' | 'plugins' | 'skills' | 'changes' | 'gone';
+export type Section = 'settings' | 'mcp' | 'plugins' | 'skills';
 
 export interface Guide { about?: string; default?: string; choices?: { label: string; what: string; good: string; bad: string }[] }
 export interface Setting {

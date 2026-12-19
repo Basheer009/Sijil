@@ -367,9 +367,9 @@ export function queryRegex(q) {
   if (_queryRe.q !== q) _queryRe = { q, re: termsRegex(searchTerms(q)) };
   return _queryRe.re;
 }
-// The same, for Search Everywhere's own box.
+// The same, for the search box (Ctrl+K).
 let _evRe = { q: null, re: null };
-/** The same, for Search Everywhere's own box. */
+/** The same, for the search box (Ctrl+K). */
 export function evRegex(q) {
   if (_evRe.q !== q) _evRe = { q, re: termsRegex(searchTerms(q)) };
   return _evRe.re;

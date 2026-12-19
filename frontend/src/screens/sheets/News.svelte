@@ -1,6 +1,6 @@
 <!--
-  What's new: on the first launch of a new version, and from Settings, the
-  palette or the version pill beside the name. Opened by hand it shows every
+  What's new: on the first launch of a new version, and from Settings or the
+  search box. Opened by hand it shows every
   release; on launch the unseen ones are marked New, with the one-time
   welcome of a converted v1 notebook and the Old notes move above them.
 -->
@@ -50,6 +50,17 @@
         <p class="text-[12px] text-ink-3 mt-2.5">A copy of the old file is in Backup &amp; restore.</p>
       </div>
     {/if}
+    {#if app.settings.update_check === 'ask'}
+      <!-- Asked once (3.17): Sijil makes no request nobody agreed to. -->
+      <div class="panel px-4 py-3.5">
+        <div class="text-[13px] font-semibold text-ink-1">Tell you when there is a newer Sijil?</div>
+        <p class="text-[12.5px] text-ink-3 mt-1 leading-relaxed">Once a day it would ask GitHub for the number of the newest version. GitHub sees your IP address - nothing about you or your notebook. You can change this in Tools.</p>
+        <div class="flex gap-2 mt-3">
+          <button class="btn btn-sm btn-accent" onclick={async () => { await app.setSetting('update_check', 'on'); app.checkUpdate({ quiet: true }); }}>Yes, look once a day</button>
+          <button class="btn btn-sm" onclick={() => app.setSetting('update_check', 'off')}>No</button>
+        </div>
+      </div>
+    {/if}
     {#each app.releases as r (r.version)}
       <div>
         <div class="flex items-center gap-2">
@@ -71,7 +82,7 @@
   </div>
 
   <div class="px-7 py-4 border-t border-line flex items-center shrink-0">
-    <span class="text-[11.5px] text-ink-4">Open this again from Settings, or the version beside the name.</span>
+    <span class="text-[11.5px] text-ink-4">Open this again from Settings › About.</span>
     <span class="flex-1"></span>
     <button class="btn btn-accent" onclick={close}>Got it</button>
   </div>

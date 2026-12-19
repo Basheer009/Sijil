@@ -13,8 +13,6 @@
   import Servers from './Servers.svelte';
   import Plugins from './Plugins.svelte';
   import Skills from './Skills.svelte';
-  import Changes from './Changes.svelte';
-  import Gone from './Gone.svelte';
   import { conf, type Section } from './store.svelte';
 
   let { section, place }: { section: Section; place: boolean } = $props();
@@ -23,12 +21,12 @@
   // several, each has settings of its own and the user says which.
   const folders = $derived(app.overview.workspaces.filter(w => w.exists));
   let chosen = $state('');
-  const folder = $derived(!place || section === 'gone' ? '' : (folders.find(w => w.cwd === chosen) || folders[0])?.cwd || '');
-  const nowhere = $derived(place && section !== 'gone' && !folder);
+  const folder = $derived(!place ? '' : (folders.find(w => w.cwd === chosen) || folders[0])?.cwd || '');
+  const nowhere = $derived(place && !folder);
 
   $effect(() => {
     const at = folder;
-    if (!nowhere && section !== 'gone') untrack(() => conf.show(at));
+    if (!nowhere) untrack(() => conf.show(at));
   });
 
   const v = $derived(conf.view);
@@ -41,9 +39,7 @@
   const FILE: Record<string, string> = { user: 'Yours, for every project', project: 'Shared with the project, in git', local: "This project's own" };
 </script>
 
-{#if section === 'gone'}
-  <Gone />
-{:else if nowhere}
+{#if nowhere}
   <p class="text-[12.5px] text-ink-3">No folder of this project is on this computer, so Claude Code has no settings of its own for it.</p>
 {:else}
   {#if place && folders.length > 1}
@@ -75,8 +71,7 @@
       </div>
     {:else if section === 'mcp'}<Servers />
     {:else if section === 'plugins'}<Plugins />
-    {:else if section === 'skills'}<Skills />
-    {:else}<Changes />{/if}
+    {:else}<Skills />{/if}
   {:else}
     <div class="skeleton h-[180px]"></div>
   {/if}

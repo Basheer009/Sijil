@@ -43,8 +43,8 @@ WINDOW_BACKGROUND = "#14100D"
 # The title bar wears the page's own colours (`surface-0` and `text-1` in
 # app.css), in whichever theme the app is in - not the system's. pywebview
 # paints it from the Windows setting, which put a black bar over a light page.
-TITLE_COLORS = {"dark": ((30, 29, 27), (240, 237, 232)),
-                "light": ((246, 241, 233), (40, 30, 21))}
+TITLE_COLORS = {"dark": ((36, 34, 32), (240, 237, 232)),
+                "light": ((255, 254, 251), (40, 30, 21))}
 # WebView2's own right-click menu items that make no sense in an app: it is
 # not a browser, and there is nothing to go back to or print. What stays is
 # the editing menu - and the spelling suggestions, which are why it is on.

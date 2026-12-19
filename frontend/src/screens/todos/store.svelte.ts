@@ -125,7 +125,7 @@ class Todos {
   setAll(on: boolean) { this.all = on; this.selected.clear(); return this.load(); }
 
   /* ── the composer ──────────────────────────────────────────────────── */
-  /** The N key, the palette's New todo: from any tab. */
+  /** The N key, the search box's New todo: from any tab. */
   async focusComposer() {
     if (app.view !== 'place' || app.tab !== 'todos') await app.setTab('todos');
     await tick();

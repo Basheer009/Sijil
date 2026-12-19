@@ -44,11 +44,11 @@ export function onKey(e: KeyboardEvent) {
     return;
   }
 
-  if (ctrl && key === 'k' && !e.shiftKey) { e.preventDefault(); app.openSheet('palette'); return; }
+  if (ctrl && key === 'k' && !e.shiftKey) { e.preventDefault(); app.openSheet('search'); return; }
   if (ctrl && key === 'b' && !e.shiftKey) { e.preventDefault(); app.toggleSetting('rail_collapsed'); return; }
   if (ctrl && e.shiftKey && key === 'f') {
     e.preventDefault();
-    if (app.sheet?.kind !== 'everywhere') app.openSheet('everywhere');
+    app.openSheet('search', { everywhere: true });
     return;
   }
   if (e.ctrlKey && e.key === 'Tab') {
