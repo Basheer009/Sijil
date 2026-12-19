@@ -655,6 +655,10 @@ class App {
     this.menu = { id, item, anchor: { left: x, right: x, top: y, bottom: y } };
   }
 
+  /** A row that opens more rows (Lines…, Ask AI…, Move to…): the second menu
+   *  where the first one was, about the same thing. */
+  subMenu(id: string) { if (this.menu) this.menu = { ...this.menu, id }; }
+
   closeMenu() { this.menu = null; }
 
   /* ── sheets ───────────────────────────────────────────────────────────── */

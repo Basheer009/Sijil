@@ -64,9 +64,17 @@
     if (sel && !sel.isCollapsed && sel.toString().trim() && sel.containsNode(card, true)) return;
     app.openContextMenu('response-card', e, r);
   }
+
+  /** Ctrl+click selects, as on a note or a todo - a link keeps its own. */
+  function onClick(e: MouseEvent) {
+    if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('a[href], button')) return;
+    e.preventDefault();
+    history.toggleSelect(r.id);
+  }
 </script>
 
-<article class="card" id="r-{r.id}" data-row="r{r.id}" class:is-selected={history.selected.has(r.id)}
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<article class="card" id="r-{r.id}" onclick={onClick} data-row="r{r.id}" class:is-selected={history.selected.has(r.id)}
          oncontextmenu={onContextMenu}>
   <div class="flex items-start gap-3 px-4 pt-3">
     <div class="flex-1 min-w-0">

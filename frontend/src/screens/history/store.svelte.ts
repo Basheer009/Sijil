@@ -907,10 +907,6 @@ class History {
     return app.sendTo('todo', { response_id: r.id, text: firstLine(r.prompt || r.body, 200), project_id: r.project_id });
   }
 
-  linkTodo(r: Response) {
-    app.act('linkTodo', { response_id: r.id, text: firstLine(r.prompt || r.body, 200) });
-  }
-
   /* ── selection & bulk ─────────────────────────────────────────────────── */
   toggleSelect(id: number) {
     const next = new Set(this.selected);

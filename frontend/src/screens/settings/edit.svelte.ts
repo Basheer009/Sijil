@@ -32,7 +32,7 @@ const OWN: Section[] = [
   { key: 'commands', label: 'Commands', icon: 'terminal', blurb: 'The commands Claude ran: which are worth running again, and which are left out.',
     keys: ['hidden_commands'] },
   { key: 'notes', label: 'Notes', icon: 'note', blurb: 'Your notes, and the editor they are written in.',
-    keys: ['note_format', 'note_wrap', 'note_line_numbers', 'note_complete', 'note_margins', 'scratch_font_size', 'note_toolbar'] },
+    keys: ['note_format', 'note_wrap', 'note_line_numbers', 'note_complete', 'note_margins', 'scratch_font_size'] },
   { key: 'media', label: 'Media', icon: 'image', blurb: 'Pictures: pasted, dropped, screenshots, and the ones shown to Claude.',
     keys: ['screenshots_dir', 'screenshots_skipped'] },
   { key: 'pad', label: 'Scratchpad', icon: 'scratch', blurb: "The files Claude leaves in each session's scratchpad.",

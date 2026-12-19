@@ -179,18 +179,12 @@
   {/if}
 </div>
 
-<!-- A tile's own right-click menu: everything the viewer offers, without
-     opening it. -->
+<!-- A tile's own right-click menu: the viewer, a click away, has the rest. -->
 {#if app.menu?.id === 'media-tile'}
   {@const m = target}
   <Menu anchor={targetAt} width={232}>
-    <MenuItem icon="eye" label="Look at it" onclick={() => media.open(m.id)} />
-    <div class="menu-sep"></div>
     <MenuItem icon="copy" label="Copy image" onclick={() => media.copyImage(m)} />
-    <MenuItem icon="code" label="Copy as markdown" title="The line that shows this image in any note" onclick={() => media.copyMarkdown(m)} />
     <MenuItem icon="file" label="Copy path" title="The stored file's path - give it to Claude Code to read" onclick={() => media.copyPath(m)} />
-    <div class="menu-sep"></div>
-    <MenuItem icon="external" label="Open" onclick={() => media.openFile(m)} />
     <MenuItem icon="folderOpen" label="Show in Explorer" onclick={() => media.showFile(m)} />
     <div class="menu-sep"></div>
     <MenuItem icon="note" label="Make a note with it" onclick={() => media.noteFrom(m)} />

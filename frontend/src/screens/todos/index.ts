@@ -1,8 +1,8 @@
 /* The Todos tab: registers itself with the shell. See CONTRIBUTING.md.
  *
  * Every place has one, General too - where it can show every place's open
- * todos at once. Its sheets: linking a note to a todo, and linking a note or
- * a response to a todo ("Link to a todo…", the `linkTodo` action). */
+ * todos at once. Its sheets: picking a note for a todo, and
+ * a todo for a note ("Link to a todo…", the `linkTodo` action). */
 
 import { registerKind, registerSheet, registerTab } from '$lib/registry';
 import { app } from '$lib/app.svelte';

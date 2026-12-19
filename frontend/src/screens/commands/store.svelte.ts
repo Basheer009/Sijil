@@ -148,8 +148,7 @@ class Commands {
   }
 
   newCommand(over: Partial<Command> = {}) { app.openSheet('command-edit', { draft: this.blank(over) }); }
-  /** `suggest` opens the form already asking AI for a title and description. */
-  edit(c: Command, suggest = false) { app.openSheet('command-edit', { draft: { ...c }, suggest }); }
+  edit(c: Command) { app.openSheet('command-edit', { draft: { ...c } }); }
 
   /** What AI is told about a command: for Ask, and for a suggested title. */
   aiText(c: Pick<Command, 'title' | 'description' | 'kind' | 'shell' | 'body' | 'cwd'>): string {

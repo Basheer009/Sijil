@@ -139,20 +139,22 @@
     <MenuItem icon="copy" label="Copy the command" onclick={() => commands.copy(c)} />
     <MenuItem icon="move" label="Copy with the folder" onclick={() => commands.copyIn(c)} />
     <MenuItem icon="folderOpen" label="Open the folder" onclick={() => commands.openFolder(c)} />
-    {#if app.settings.ai_enabled}
-      <MenuItem icon="chat" label="Ask AI about it…" onclick={() => commands.ask(c)} />
-      <MenuItem icon="sparkle" label="Title and description by AI…" onclick={() => commands.edit(c, true)} />
-    {/if}
     <div class="menu-sep"></div>
+    <MenuItem icon="move" label="Move to…" title="Another group" onclick={() => app.subMenu('command-move')} />
+    <MenuItem icon="edit" label="Edit" onclick={() => commands.edit(c)} />
+    <MenuItem icon="trash" label="Delete" danger onclick={() => commands.remove(c)} />
+  </Menu>
+{/if}
+
+{#if app.menu?.id === 'command-move'}
+  {@const c = app.menu.item as Command}
+  <Menu anchor={app.menu.anchor} width={244}>
     <div class="px-2 pt-1 pb-1 label mb-0!">Move to</div>
     {#each commands.groups as g (g.id)}
       <MenuItem icon="folder" label={g.name} checked={c.group_id === g.id} onclick={() => c.group_id !== g.id && commands.setGroup(c, g.id)} />
     {/each}
     {#if c.group_id}<MenuItem icon="x" label="No group" onclick={() => commands.setGroup(c, null)} />{/if}
     <MenuItem icon="folderPlus" label="A new group…" onclick={() => moveToNew(c)} />
-    <div class="menu-sep"></div>
-    <MenuItem icon="edit" label="Edit" onclick={() => commands.edit(c)} />
-    <MenuItem icon="trash" label="Delete" danger onclick={() => commands.remove(c)} />
   </Menu>
 {/if}
 

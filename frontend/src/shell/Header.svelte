@@ -234,6 +234,20 @@
   </Menu>
 {/if}
 
+{#if app.menu?.id === 'head-claude'}
+  {@const cl = app.claudeLaunch}
+  <Menu anchor={app.menu.anchor} width={290}>
+    <div class="px-2 pt-1 pb-1 label mb-0!">Open Claude with</div>
+    {#each cl?.models || [] as m (m.model)}
+      <MenuItem icon="claude" label={m.label} title="claude --model {m.model} - used for {m.turns} turn{m.turns === 1 ? '' : 's'} here in the last 60 days"
+                onclick={() => app.openClaude({ model: m.model })} />
+    {/each}
+    {#each cl?.launchers || [] as line (line)}
+      <MenuItem icon="terminal" label="claude {line}" title="Yours, from Settings › Sessions" onclick={() => app.openClaude({ args: line })} />
+    {/each}
+  </Menu>
+{/if}
+
 {#if app.menu?.id === 'head'}
   {@const cl = app.claudeLaunch}
   <Menu anchor={app.menu.anchor} width={290}>
@@ -247,13 +261,9 @@
                 onclick={() => app.openClaude()} />
       <MenuItem icon="history" label="Continue the last session" title="claude --continue: this folder's most recent conversation"
                 onclick={() => app.openClaude({ continue: true })} />
-      {#each cl?.models || [] as m (m.model)}
-        <MenuItem icon="claude" label="Open Claude with {m.label}" title="claude --model {m.model} - used for {m.turns} turn{m.turns === 1 ? '' : 's'} here in the last 60 days"
-                  onclick={() => app.openClaude({ model: m.model })} />
-      {/each}
-      {#each cl?.launchers || [] as line (line)}
-        <MenuItem icon="terminal" label="claude {line}" title="Yours, from Settings › Claude sessions" onclick={() => app.openClaude({ args: line })} />
-      {/each}
+      {#if cl?.models.length || cl?.launchers.length}
+        <MenuItem icon="claude" label="Open Claude with…" title="Another model, or your own options" onclick={() => app.subMenu('head-claude')} />
+      {/if}
       {#if cl && app.pid && !cl.has_folder}
         <div class="px-2.5 pb-1 text-[11.5px] text-ink-4">No Claude folder is linked: it opens in your home folder.</div>
       {/if}

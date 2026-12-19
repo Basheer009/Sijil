@@ -168,25 +168,17 @@
 {#if menuTodo && app.menu}
   {@const t = menuTodo}
   <Menu anchor={app.menu.anchor} width={232}>
-    {#if !t.done}
-      <MenuItem icon="edit" label="Edit" onclick={() => todos.startEdit(t)} />
-    {/if}
     <MenuItem icon={t.done ? 'undo' : 'check'} label={t.done ? 'Reopen' : 'Mark done'} onclick={() => todos.toggle(t)} />
-    <div class="menu-sep"></div>
     {#if !t.done}
       <!-- A done todo's notes are archived with it: nothing to add to. -->
-      <MenuItem icon="note" label="Add details note" onclick={() => todos.addDetailsNote(t)} />
+      <MenuItem icon="edit" label="Edit" onclick={() => todos.startEdit(t)} />
       <MenuItem icon="link" label="Link a note…" onclick={() => app.openSheet('todo-link-note', { todo: t })} />
-      <div class="menu-sep"></div>
     {/if}
     <MenuItem icon="copy" label="Copy" onclick={() => todos.copy(t)} />
-    <MenuItem icon="fileText" label="Copy into a new note" onclick={() => todos.toNote([t])} />
-    <MenuItem icon="move" label="Move to project…" onclick={() => todos.move(t)} />
     {#if app.settings.ai_enabled}
       <MenuItem icon="chat" label="Ask AI about it…" onclick={() => app.act('aiAsk', { kind: 'todo', text: t.text, label: t.text.split('\n')[0].slice(0, 80), project_id: t.project_id })} />
     {/if}
-    <MenuItem icon={todos.selected.has(t.id) ? 'selected' : 'select'} label={todos.selected.has(t.id) ? 'Unselect' : 'Select'}
-              keys="Ctrl+click" onclick={() => todos.pick(t)} />
+    <MenuItem icon="move" label="Move to project…" onclick={() => todos.move(t)} />
     <div class="menu-sep"></div>
     <MenuItem icon="trash" label="Delete" danger onclick={() => todos.remove(t)} />
   </Menu>

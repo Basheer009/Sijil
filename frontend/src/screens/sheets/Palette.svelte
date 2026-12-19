@@ -59,7 +59,7 @@
       ...offered('newCommand', { label: 'New command', icon: 'terminal', run: () => app.act('newCommand') }),
       ...offered('newNote', { label: 'New note from the clipboard', icon: 'paste', run: pasteNote }),
       ...(place ? offered('openDashboard', { label: `Dashboard of ${app.placeName(app.pid)}`, hint: 'D', icon: 'dashboard', run: () => app.act('openDashboard', app.pid) }) : []),
-      ...(app.focused ? [] : offered('openDashboard', { label: 'Dashboard - every project', hint: 'Ctrl+D', icon: 'dashboard', run: () => app.act('openDashboard', 'all') })),
+      ...(app.focused || app.view === 'dashboard' ? [] : offered('openDashboard', { label: 'Dashboard of every project', icon: 'dashboard', run: () => app.act('openDashboard', 'all') })),
       ...offered('pasteImage', { label: 'Add the image on the clipboard to Media', icon: 'image', run: () => app.act('pasteImage') }),
       ...offered('addImageFiles', { label: 'Add images to Media…', icon: 'image', run: () => app.act('addImageFiles') }),
       ...offered('aiLog', { label: 'AI log - what was sent, what came back', icon: 'history', run: () => app.act('aiLog') }),

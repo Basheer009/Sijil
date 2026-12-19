@@ -345,7 +345,7 @@
   </div>
 {/if}
 
-{#if app.menu?.id === 'response-card' && app.menu.item}
+{#if (app.menu?.id === 'response-card' || app.menu?.id === 'response-ai') && app.menu.item}
   <CardMenu r={app.menu.item} />
 {/if}
 

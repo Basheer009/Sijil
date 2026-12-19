@@ -15,15 +15,12 @@
   import FindBar from '../../editor/FindBar.svelte';
   import { notes, editorFocus } from './store.svelte';
   import { noteUI } from './ui.svelte';
-  import { TOOLS, DEFAULT_TOOLBAR } from './tools';
 
   let editor = $state<Editor>();
   $effect(() => { noteUI.editor = editor ?? null; });
 
   const n = $derived(notes.current);
   const editing = $derived(notes.editing);
-  const onBar = $derived(new Set<string>(app.settings.note_toolbar || DEFAULT_TOOLBAR));
-  const barTools = $derived(TOOLS.filter(t => onBar.has(t.key) && (!t.editOnly || editing)));
   const lineNumbers = $derived(!!app.setting('note_line_numbers'));
 
   // "Put the cursor in the editor" - once the editor is showing.
@@ -74,22 +71,14 @@
       {/if}
       <span class="text-[11px] text-ink-4 mx-1 whitespace-nowrap w-[78px]">{savingLabel}</span>
       <span class="flex-1"></span>
-      {#each barTools as t, i (t.key)}
-        {#if t.key === 'format'}
-          <button class="icon-btn px-1.5! w-auto! text-[11px] font-semibold" class:is-on={!n.plain} onclick={() => noteUI.run('format')}
-                  title={n.plain ? 'Text - shown as typed. Click for Markdown.' : 'Markdown - reads rendered. Click for text.'}>{n.plain ? 'TXT' : 'MD'}</button>
-        {:else}
-          <button class="icon-btn {t.key === 'delete' ? 'hover:text-tone-rose!' : ''}" class:flag-pinned={t.key === 'pin'} class:is-on={noteUI.on(t.key)}
-                  onclick={() => noteUI.run(t.key)}
-                  title={t.key === 'archive' && n.archived ? 'Restore from archive' : t.key === 'wrap' ? `Word wrap is ${app.setting('note_wrap') ? 'on' : 'off'}  (Alt+Z)` : t.label}>
-            <Icon name={t.icon} size={15} stroke={t.key === 'pin' && n.pinned ? 2.4 : 1.8} />
-          </button>
-        {/if}
-        <!-- The editor's own tools, then a rule, then the note's. -->
-        {#if t.editOnly && barTools[i + 1] && !barTools[i + 1].editOnly}
-          <span class="w-px h-4 bg-line mx-1"></span>
-        {/if}
-      {/each}
+      {#if editing}
+        <button class="icon-btn" class:is-on={noteUI.find.open} onclick={() => noteUI.run('find')} title="Find  (Ctrl+F)"><Icon name="search" size={15} /></button>
+        <span class="w-px h-4 bg-line mx-1"></span>
+      {/if}
+      <button class="icon-btn flag-pinned" class:is-on={!!n.pinned} onclick={() => notes.togglePin()} title={n.pinned ? 'Unpin' : 'Pin to the top'}>
+        <Icon name="pin" size={15} stroke={n.pinned ? 2.4 : 1.8} /></button>
+      <button class="icon-btn" onclick={() => noteUI.run('copy')} title="Copy all of it"><Icon name="copy" size={15} /></button>
+      <button class="icon-btn" class:is-on={!!n.archived} onclick={() => notes.archive()} title={n.archived ? 'Restore from archive' : 'Archive'}><Icon name="archive" size={15} /></button>
       <button class="icon-btn" data-menu onclick={e => app.openMenu('note', e, n)} title="More"><Icon name="more" size={16} /></button>
     </div>
 
@@ -113,8 +102,9 @@
         {#if noteUI.status.sel}<span>{fmtNum(noteUI.status.sel)} selected</span>{/if}
         <span>{fmtNum(noteUI.status.lines)} lines</span>
         <span class="flex-1"></span>
-        <button onclick={() => noteUI.run('format')} title={n.plain ? 'Make it Markdown: it reads rendered, E edits it' : 'Make it text: always edited, shown as typed'}>{n.plain ? 'Text' : 'Markdown'}</button>
-        <button onclick={() => app.toggleHere('note_wrap')} title="Alt+Z">{app.setting('note_wrap') ? 'Wrap' : 'No wrap'}</button>
+        {@render format()}
+        <button onclick={() => app.toggleHere('note_wrap')} title="Word wrap  (Alt+Z)">{app.setting('note_wrap') ? 'Wrap' : 'No wrap'}</button>
+        <button onclick={() => app.toggleHere('note_line_numbers')} title="Line numbers beside the text">{lineNumbers ? 'Line numbers' : 'No line numbers'}</button>
         <span class="flex items-center gap-0.5">
           <button onclick={() => noteUI.zoom(-1)} title="Smaller  (Ctrl+-)">−</button>
           <button onclick={() => noteUI.zoom(0)} title="Reset  (Ctrl+0)">{app.setting('scratch_font_size') || 13}px</button>
@@ -134,6 +124,7 @@
           </div>
         </div>
       </div>
+      <div class="statusbar"><span class="flex-1"></span>{@render format()}</div>
     {/if}
   {:else}
     <div class="empty flex-1">
@@ -143,6 +134,12 @@
     </div>
   {/if}
 </div>
+
+{#snippet format()}
+  {#if n}
+    <button onclick={() => noteUI.run('format')} title={n.plain ? 'Make it Markdown: it reads rendered, E edits it' : 'Make it text: always edited, shown as typed'}>{n.plain ? 'Text' : 'Markdown'}</button>
+  {/if}
+{/snippet}
 
 {#snippet head(edit: boolean)}
   {#if n}

@@ -140,11 +140,6 @@
     app.say('Skipped and cleared screenshots are back in the inbox.', 'sage');
   }
 
-  /* ── Notes ── */
-  // `note_toolbar`'s default, as config.DEFAULTS has it - for Reset.
-  const TOOLBAR_DEFAULT = ['find', 'wrap', 'numbers', 'copy', 'archive', 'delete'];
-  const toolbarChanged = $derived(JSON.stringify(app.settings.note_toolbar || TOOLBAR_DEFAULT) !== JSON.stringify(TOOLBAR_DEFAULT));
-
   /* ── Backups ── */
   // The notebook's size and counts move while Sijil runs; read them fresh.
   $effect(() => {
@@ -178,7 +173,7 @@
     [['Ctrl', 'Shift', 'N'], 'this place in a new window'], [['Ctrl', 'B'], 'sidebar'], [['/'], 'search this tab'],
     [['1…7'], 'tabs'], [['↑', '↓', '←', '→'], 'walk a list and its folders'], [['N'], 'new'],
     [['R'], 'refresh'], [['M'], 'docs of every project'], [['D'], "this place's dashboard"],
-    [['Ctrl', 'D'], "every project's"], [['E'], 'edit a note'], [['F3'], 'next match'], [['Ctrl', 'V'], 'anywhere to capture'],
+    [['E'], 'edit a note'], [['F3'], 'next match'], [['Ctrl', 'V'], 'anywhere to capture'],
   ];
   // What a search box understands (3.13), in About: what to type, what it finds.
   const SEARCH_HELP: [string, string][] = [
@@ -507,10 +502,10 @@
 
       <div class="label">The editor</div>
       <div class="panel">
-        <Row key="note_wrap" label="Wrap long lines" hint="Also Word wrap in a note's ⋯ menu, or Alt+Z.">
+        <Row key="note_wrap" label="Wrap long lines" hint="Also in the strip under a note, or Alt+Z.">
           <Toggle key="note_wrap" />
         </Row>
-        <Row key="note_line_numbers" label="Line numbers" hint="Beside the text, in the gutter.">
+        <Row key="note_line_numbers" label="Line numbers" hint="Beside the text, in the gutter. Also in the strip under a note.">
           <Toggle key="note_line_numbers" />
         </Row>
         <Row key="note_complete" label="Suggest words already in the note" hint="After three letters, the longer words this note already has that start with them. Tab takes one; Enter is still a new line.">
@@ -523,12 +518,6 @@
           <input type="range" min="10" max="24" class="w-[150px]" value={edit.val('scratch_font_size')}
                  onchange={e => edit.set('scratch_font_size', Number(e.currentTarget.value))}>
           <span class="w-9 text-[12px] text-ink-3 tabular-nums text-right">{edit.val('scratch_font_size')}px</span>
-        </Row>
-        <Row key="note_toolbar" label="The note's bar" hint="Which actions sit on it; the rest are in its ⋯ menu. Change them from Customize toolbar… there.">
-          {#if app.has('customizeNoteToolbar')}
-            <button class="btn btn-sm" onclick={() => { app.closeSheet(); app.act('customizeNoteToolbar'); }}>Customize…</button>
-          {/if}
-          <button class="btn btn-sm" disabled={!toolbarChanged} onclick={() => app.setSetting('note_toolbar', TOOLBAR_DEFAULT)}>Reset</button>
         </Row>
       </div>
 

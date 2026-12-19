@@ -66,37 +66,17 @@ class NoteUI {
     app.say('Saved.', 'sage');
   }
 
-  run(key: string) {
+  run(key: 'find' | 'format' | 'copy' | 'todo' | 'link') {
     const n = notes.current;
     if (!n) return;
     switch (key) {
       case 'find': return this.find.open ? this.find.close() : this.find.show(false);
-      case 'replace': return this.find.show(true);
-      case 'wrap': return app.toggleHere('note_wrap');
-      case 'numbers': return app.toggleHere('note_line_numbers');
       case 'format': return notes.setFormat(!!n.plain);
-      case 'pin': return notes.togglePin();
       case 'copy': return app.copyText(notes.text(), 'Note copied.');
       case 'todo': return app.sendTo('todo', { text: notes.label({ ...n, body: notes.text() }), note_id: n.id, project_id: n.project_id || 0 });
       case 'link': return app.act('linkTodo', { note_id: n.id, project_id: n.project_id || 0,
         text: firstLine(notes.text()) || notes.label(n), onLinked: () => notes.refreshLinks(n.id) });
-      case 'export': return notes.exportOne();
-      case 'archive': return notes.archive();
-      case 'delete': return notes.remove();
-      default: return undefined;
     }
-  }
-
-  /** Whether a tool is "on" - drawn lit on the bar. */
-  on(key: string): boolean {
-    const n = notes.current;
-    if (key === 'find') return this.find.open;
-    if (key === 'wrap') return !!app.setting('note_wrap');
-    if (key === 'numbers') return !!app.setting('note_line_numbers');
-    if (key === 'pin') return !!n?.pinned;
-    if (key === 'archive') return !!n?.archived;
-    if (key === 'format') return !!n && !n.plain;
-    return false;
   }
 }
 

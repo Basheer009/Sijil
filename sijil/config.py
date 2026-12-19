@@ -208,10 +208,6 @@ DEFAULTS: dict[str, Any] = {
     # none. None puts the text right after the line numbers and runs it up
     # to the scrollbar.
     "note_margins": "comfortable",
-    # The note's bar: which actions sit on it; the rest are in its ⋯ menu.
-    # find, replace, wrap, numbers, pin, copy, todo, link, archive, delete,
-    # format.
-    "note_toolbar": ["find", "wrap", "numbers", "copy", "archive", "delete"],
     # A project's own value for a few settings (`app.OVERRIDABLE` in the
     # frontend), keyed by project id like `tab_by_place`. Anything not
     # here is the same as everywhere.

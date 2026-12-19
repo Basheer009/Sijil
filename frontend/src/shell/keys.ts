@@ -3,7 +3,7 @@
  * 1. Esc closes the topmost thing: a right-click menu, the menu, the sheet,
  *    then whatever the tab has open (its find bar, an edit, a selection).
  * 2. Keys that work from anywhere, even from inside a box: Ctrl+K, Ctrl+B,
- *    Ctrl+D, Ctrl+Shift+F, Ctrl+Tab, Ctrl+Shift+N.
+ *    Ctrl+Shift+F, Ctrl+Tab, Ctrl+Shift+N.
  * 3. With a sheet open, the sheet has the keys.
  * 4. The tab (or view) on screen: its editor's Ctrl+F, Ctrl+S, the arrows...
  * 5. Ctrl+F (the header box), F3, then single letters - never while typing.
@@ -46,11 +46,6 @@ export function onKey(e: KeyboardEvent) {
 
   if (ctrl && key === 'k' && !e.shiftKey) { e.preventDefault(); app.openSheet('palette'); return; }
   if (ctrl && key === 'b' && !e.shiftKey) { e.preventDefault(); app.toggleSetting('rail_collapsed'); return; }
-  // Ctrl+D is every project's dashboard - but not in the editor, where it
-  // duplicates a line.
-  if (ctrl && key === 'd' && !e.shiftKey && !typing && !inEditorEl(e)) {
-    e.preventDefault(); if (!app.anyModal) app.act('openDashboard', 'all'); return;
-  }
   if (ctrl && e.shiftKey && key === 'f') {
     e.preventDefault();
     if (app.sheet?.kind !== 'everywhere') app.openSheet('everywhere');

@@ -14,7 +14,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { commands, SHELL_LABEL, type Command, type Shell } from './store.svelte';
 
-  let { draft, suggest = false }: { draft: Command; suggest?: boolean } = $props();
+  let { draft }: { draft: Command } = $props();
   // A copy to edit; nothing is saved until Save. The sheet is re-created on
   // each open, so taking the prop's value once is exactly right.
   // svelte-ignore state_referenced_locally
@@ -55,10 +55,6 @@
     if (got.description) d.description = got.description;
     if (!got.title && !got.description) app.say('AI had no title to offer.', 'tan');
   }
-  // Opened from "Title and description by AI…": ask straight away.
-  // svelte-ignore state_referenced_locally
-  if (suggest && app.settings.ai_enabled) suggestNames();
-
   /* Its group (3.5): one of the place's, none, or a new one named here. */
   // svelte-ignore state_referenced_locally
   let groupPick = $state(d.group_id ? String(d.group_id) : '');

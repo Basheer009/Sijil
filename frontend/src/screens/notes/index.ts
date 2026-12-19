@@ -1,10 +1,9 @@
 /* The Notes tab: registers itself with the shell. See CONTRIBUTING.md. */
 
-import { registerKind, registerSheet, registerTab } from '$lib/registry';
+import { registerKind, registerTab } from '$lib/registry';
 import { app } from '$lib/app.svelte';
 import Notes from './Notes.svelte';
-import ToolbarSheet from './ToolbarSheet.svelte';
-import { notes, editorFocus } from './store.svelte';
+import { notes, editorFocus, type Note } from './store.svelte';
 import { noteUI } from './ui.svelte';
 
 function onKey(e: KeyboardEvent, typing: boolean): boolean {
@@ -75,10 +74,8 @@ registerKind({
   },
 });
 
-registerSheet({ kind: 'note-toolbar', component: ToolbarSheet });
-
 app.provide('newNote', (body = '', folderId: number | null = null, format: 'text' | 'markdown' | '' = '') => notes.create(body, folderId, format));
-app.provide('customizeNoteToolbar', () => app.openSheet('note-toolbar'));
+app.provide('noteToFolder', (n: Note, folderId: number) => notes.moveToFolder(n, folderId));
 // After a capture (or anything that opened a note to write in it): the
 // cursor goes in its text.
 app.provide('focusNoteEditor', () => { notes.mode = 'edit'; editorFocus.request(); });
