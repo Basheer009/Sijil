@@ -52,7 +52,7 @@ from .media import SUFFIXES as IMAGE_SUFFIXES
 from .sessions import projects_dir
 
 _SKIP_NAMES = {"desktop.ini", "thumbs.db"}
-# Code Claude writes that the Library's import list leaves out - read here,
+# Code Claude writes that textfile's list leaves out - read here,
 # coloured by the reader (`editor/languages.ts`), not imported there.
 _MORE_TEXT = {".mjs", ".cjs", ".jsx", ".tsx", ".css", ".scss", ".html", ".htm", ".svg",
               ".jsonl", ".go", ".c", ".h", ".cpp", ".hpp", ".cc", ".cs", ".rs", ".rb",

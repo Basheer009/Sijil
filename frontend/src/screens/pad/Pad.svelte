@@ -72,7 +72,7 @@
           <div class="group relative">
             <button class="note-head h-auto! min-h-[30px] py-1!" class:is-kb={pad.at === `d:${g.key}`} data-nav="d:{g.key}" onclick={() => pad.toggleFold(g.key)}
                     oncontextmenu={e => app.openContextMenu('pad-group', e, g)} title="Session {g.key} - click to fold">
-              <span class="ico text-ink-4 lib-chev" class:is-open={!g.folded}><Icon name="chevronRight" size={11} stroke={2.4} /></span>
+              <span class="ico text-ink-4 fold-chev" class:is-open={!g.folded}><Icon name="chevronRight" size={11} stroke={2.4} /></span>
               <Icon name={g.folded ? 'folder' : 'folderOpen'} size={14} class="text-tone-amber shrink-0" />
               <span class="flex-1 min-w-0 text-start">
                 <span class="block truncate">{g.title}</span>
@@ -107,7 +107,7 @@
                           style:--depth={n.depth} onclick={e => rowClick(e, x)} oncontextmenu={e => app.openContextMenu('pad-file', e, x)}
                           data-nav={n.key} title={x.path}>
                     <span class="twist">
-                      {#if x.kind === 'dir'}<span class="lib-chev" class:is-open={pad.isOpen(x)}><Icon name="chevronRight" size={11} stroke={2.4} /></span>{/if}
+                      {#if x.kind === 'dir'}<span class="fold-chev" class:is-open={pad.isOpen(x)}><Icon name="chevronRight" size={11} stroke={2.4} /></span>{/if}
                     </span>
                     {#if x.kind === 'image'}
                       <img class="thumb" src={pad.url(x)} alt="" loading="lazy" draggable="false">

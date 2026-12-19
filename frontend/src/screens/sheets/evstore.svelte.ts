@@ -1,5 +1,5 @@
 /* Search Everywhere (Ctrl+Shift+F), from anywhere. Every kind of thing at
- * once - responses, notes, todos, pictures, the Library, and the docs and
+ * once - responses, notes, todos, pictures, and the docs and
  * memory on disk - best matches first, each group with its total. The header
  * box stays what it was: a search of the tab on screen.
  *
@@ -16,7 +16,7 @@ export interface EvGroup { kind: string; label: string; total: number; items: an
 const KINDS = [
   { key: 'response', label: 'Sessions' }, { key: 'note', label: 'Notes' },
   { key: 'todo', label: 'Todos' }, { key: 'media', label: 'Media' },
-  { key: 'library', label: 'Library' }, { key: 'file', label: 'Docs & memory' },
+  { key: 'file', label: 'Docs & memory' },
 ];
 
 /** A file on disk is named by its path inside the project; memory by its label. */
@@ -42,17 +42,14 @@ class Everywhere {
   private filesChain: Promise<unknown> = Promise.resolve();
 
   get kinds(): EvKind[] {
-    // The Library only while Settings shows it (3.8).
-    return KINDS.filter(k => k.key !== 'library' || app.settings.show_library)
-      .map(k => ({ ...k, count: this.totals[k.key] || 0 }));
+    return KINDS.map(k => ({ ...k, count: this.totals[k.key] || 0 }));
   }
 
   /** The result groups as drawn, each row numbered for the arrow keys. */
   get shown(): EvGroup[] {
     const kind = this.kind;
     const labels = Object.fromEntries(KINDS.map(k => [k.key, k.label]));
-    const groups = (this.groups || []).filter(g => g.items.length && (!kind || g.kind === kind)
-        && (g.kind !== 'library' || app.settings.show_library))
+    const groups = (this.groups || []).filter(g => g.items.length && (!kind || g.kind === kind))
       .map(g => ({ kind: g.kind, total: g.total, items: g.items.map((it: any) => ({ ...it, kind: g.kind })) }));
     const files = this.files || [];
     if (files.length && (!kind || kind === 'file')) {

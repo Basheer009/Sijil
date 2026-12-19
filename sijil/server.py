@@ -190,14 +190,12 @@ def create_app(
         # Handed out once: the welcome describes a conversion that happened,
         # and a reload must not announce it again.
         migrated, db.migrated = db.migrated, {}
-        shelved, db.shelved = db.shelved, {}
         merged, db.merged = db.merged, {}
         stats = db.stats()
         # The setting arrived in 2.1, so a notebook without it that was not
         # converted just now has already been running 2.0 - its news is 2.1 on.
         news = changelog.unseen(settings["last_seen_version"] or ("" if migrated else "2.0.0"))
-        if not settings["last_seen_version"] and not (stats["responses"] or stats["notes"]
-                                                      or stats["library"]):
+        if not settings["last_seen_version"] and not (stats["responses"] or stats["notes"]):
             # A brand-new notebook has nothing that changed. It starts on the
             # current version and hears about the next one.
             settings = db.set_settings({"last_seen_version": changelog.current()})
@@ -206,10 +204,8 @@ def create_app(
             "version": changelog.current(),
             "releases": changelog.RELEASES,
             "news": [r["version"] for r in news],
-            "shelved": shelved,
             # Set once, on the launch that folded scratch into notes (2.5).
             "merged": merged,
-            "library": db.library(),
             "settings": settings,
             "projects": db.projects(order=settings["project_order"]),
             "project_groups": db.project_groups(),
@@ -527,8 +523,7 @@ def create_app(
     @app.get("/api/search")
     def search_everywhere(q: str = "", kind: str = "",
                           limit: int = Query(8, ge=1, le=60)) -> dict[str, Any]:
-        """Every response, note, todo, picture and Library file the query finds,
-        grouped by kind. Project docs and Claude's memory are files on disk,
+        """Every response, note, todo and picture the query finds, grouped by kind. Project docs and Claude's memory are files on disk,
         searched by `/api/memory/search` beside this."""
         if len(q.strip()) < 2:
             return {"query": q, "groups": []}
@@ -1595,130 +1590,6 @@ def create_app(
     @app.get("/api/sessions/live")
     def sessions_live() -> dict[str, Any]:
         return {"items": live_sessions(), "filed": filed}
-
-    # ── library ─────────────────────────────────────────────────────────────
-    # Imported files and folders. Not a project: nothing syncs into it, and
-    # nothing here ever writes to the files it came from.
-    @app.get("/api/library")
-    def library() -> dict[str, Any]:
-        return db.library()
-
-    @app.get("/api/library/docs/{doc_id}")
-    def library_doc(doc_id: int) -> dict[str, Any]:
-        row = db.library_doc(doc_id)
-        if not row:
-            raise HTTPException(404, "That file is no longer in the Library.")
-        row["source_exists"] = bool(row["source_path"]) and Path(row["source_path"]).is_file()
-        return row
-
-    @app.patch("/api/library/docs/{doc_id}")
-    def patch_library_doc(doc_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        fields = {k: v for k, v in payload.items() if k in ("name", "separator", "folder_id")}
-        row = db.update_library_doc(doc_id, **fields)
-        if not row:
-            raise HTTPException(404, "That file is no longer in the Library.")
-        return row
-
-    @app.delete("/api/library/docs/{doc_id}")
-    def delete_library_doc(doc_id: int) -> dict[str, Any]:
-        db.delete_library_doc(doc_id)
-        return {"ok": True}
-
-    @app.post("/api/library/docs/{doc_id}/reload")
-    def reload_library_doc(doc_id: int) -> dict[str, Any]:
-        """Read the original file again, if it is still where it was."""
-        row = db.library_doc(doc_id)
-        if not row:
-            raise HTTPException(404, "That file is no longer in the Library.")
-        if not row["source_path"] or not Path(row["source_path"]).is_file():
-            raise HTTPException(400, "The original file is no longer where it was imported from.")
-        try:
-            info = textfile.read(row["source_path"])
-        except textfile.FileProblem as exc:
-            raise HTTPException(400, str(exc)) from exc
-        return db.update_library_doc(doc_id, body=info["text"], written_at=info["mtime"]) or row
-
-    @app.post("/api/library/folders")
-    def create_library_folder(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-        folder_id = db.create_library_folder(str(payload.get("name") or "New folder"),
-                                             int(payload.get("parent_id") or 0) or None,
-                                             collapsed=False)
-        return {"id": folder_id, **db.library()}
-
-    @app.patch("/api/library/folders/{folder_id}")
-    def patch_library_folder(folder_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        try:
-            db.update_library_folder(folder_id, **payload)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        return {"ok": True}
-
-    @app.delete("/api/library/folders/{folder_id}")
-    def delete_library_folder(folder_id: int) -> dict[str, Any]:
-        db.delete_library_folder(folder_id)
-        return db.library()
-
-    @app.post("/api/library/import")
-    def library_import(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-        """Files, or a whole folder, into the Library.
-
-        A folder comes in as a folder of the same name holding its text files,
-        its subfolders nested inside it as they were on disk. The text is
-        copied in; the path is kept so the file can be found and re-read.
-        """
-        kind = payload.get("kind", "files")
-        parent = int(payload.get("folder_id") or 0) or None
-        paths = [str(x) for x in payload.get("paths") or [] if x]
-        if kind == "folder":
-            root = str(payload.get("path") or "")
-            if not root:
-                picked = open_folder_dialog() if open_folder_dialog else None
-                if not picked:
-                    return {"cancelled": True}
-                root = picked
-            base = Path(root)
-            if not base.is_dir():
-                raise HTTPException(400, "That folder is not there.")
-            files = textfile.walk(base)
-            if not files:
-                raise HTTPException(400, f"{base.name} has no text files in it.")
-            top = db.create_library_folder(base.name, parent, str(base), collapsed=False)
-            folders = {Path("."): top}
-            added, problems = 0, []
-            for path in files:
-                rel_dir = path.parent.relative_to(base)
-                chain = Path(".")
-                for part in rel_dir.parts:
-                    nxt = chain / part
-                    if nxt not in folders:
-                        folders[nxt] = db.create_library_folder(part, folders[chain],
-                                                                str(base / nxt))
-                    chain = nxt
-                try:
-                    info = textfile.read(path)
-                except textfile.FileProblem as exc:
-                    problems.append(str(exc))
-                    continue
-                db.add_library_doc(folders[chain], path.name, info["text"], str(path), info["mtime"])
-                added += 1
-            return {"cancelled": False, "folder_id": top, "added": added, "problems": problems,
-                    **db.library()}
-        if not paths:
-            picked = open_file_dialog(_TEXT_TYPES, True) if open_file_dialog else None
-            if not picked:
-                return {"cancelled": True}
-            paths = picked
-        added_ids, problems = [], []
-        for path in paths:
-            try:
-                info = textfile.read(path)
-            except textfile.FileProblem as exc:
-                problems.append(str(exc))
-                continue
-            added_ids.append(db.add_library_doc(parent, Path(path).name, info["text"], str(path),
-                                                info["mtime"]))
-        return {"cancelled": False, "doc_ids": added_ids, "added": len(added_ids),
-                "problems": problems, **db.library()}
 
     # ── media ───────────────────────────────────────────────────────────────
     def media_problem(exc: Exception) -> HTTPException:

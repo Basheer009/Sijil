@@ -24,7 +24,7 @@ export interface Section {
  * left to right, then the housekeeping. */
 const OWN: Section[] = [
   { key: 'general', label: 'General', icon: 'settings', blurb: 'How Sijil looks, and where things land.',
-    keys: ['theme', 'entry_font_size', 'read_width', 'project_tab', 'project_order', 'paste_target', 'project_groups', 'keep_running', 'show_library', 'launch_splash', 'search_history'] },
+    keys: ['theme', 'entry_font_size', 'read_width', 'project_tab', 'project_order', 'paste_target', 'project_groups', 'keep_running', 'launch_splash', 'search_history'] },
   { key: 'tabs', label: 'Tabs', icon: 'select', blurb: 'Which tabs a project shows. Hiding one keeps everything in it.',
     keys: ['hidden_tabs'] },
   { key: 'sessions', label: 'Sessions', icon: 'responses', blurb: 'Your Claude Code sessions: when Sijil reads them, how they look here, and opening Claude.',
@@ -59,7 +59,7 @@ class SettingsEdit {
   section = $state('general');
 
   /** "This project" is offered only while a project is on screen - General
-   *  has no overrides, and a Library file or the Dashboard is no place. */
+   *  has no overrides, and the Dashboard is no place. */
   get canPlace() { return app.view === 'place' && app.pid > 0; }
   get place() { return this.scope === 'place' && this.canPlace; }
   get pid() { return app.pid; }

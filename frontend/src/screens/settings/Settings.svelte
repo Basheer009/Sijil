@@ -307,7 +307,7 @@
           <span class="w-9 text-[12px] text-ink-3 tabular-nums text-right">{edit.val('entry_font_size')}px</span>
         </Row>
         <Row key="read_width" label="Reading width" stack
-             hint="How wide sessions, notes, Docs and Library files grow. Also from the arrows beside the search box.">
+             hint="How wide sessions, notes and Docs grow. Also from the arrows beside the search box.">
           <input type="range" min="640" max={WIDTH_MAX} step="20" class="flex-1" value={widthValue}
                  oninput={e => previewWidth(Number(e.currentTarget.value))}
                  onchange={e => commitWidth(Number(e.currentTarget.value))}>
@@ -348,14 +348,6 @@
         <Row key="keep_running" label="Keep Sijil running when its window closes"
              hint="Closing the window leaves Sijil running in the tray, beside the clock. Click its icon to bring the window back; right-click it to quit.">
           <Toggle key="keep_running" />
-        </Row>
-      </div>
-
-      <div class="label">Library</div>
-      <div class="panel mb-6">
-        <Row key="show_library" label="Show the Library"
-             hint="Text files and folders you import - kept as they are, read in a view of their own and split into sections at a line you choose. It belongs to no project, and sits in the sidebar under General.">
-          <Toggle key="show_library" />
         </Row>
       </div>
 
@@ -742,7 +734,7 @@
       </div>
       <div class="text-[12px] text-ink-3 leading-relaxed mt-2.5 px-1 flex flex-col gap-1.5">
         <p>The same rules in every box: the one at the top searches the tab on screen; <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd> searches everything, in every project. Capitals never matter.</p>
-        <p>Sessions and notes match whole words, the last word also as a beginning. Todos, commands, the Scratchpad, pictures, the Library, docs and memory match any part of a word.</p>
+        <p>Sessions and notes match whole words, the last word also as a beginning. Todos, commands, the Scratchpad, pictures, docs and memory match any part of a word.</p>
         <p>Not understood: regular expressions, <code>OR</code> (any one of the words), and <code>*</code> or <code>?</code> inside a word. Every word you type narrows the search; to find either of two things, search for each.</p>
       </div>
     {/if}

@@ -12,14 +12,14 @@
 
   // What the launch handed out, read once: the bootstrap gives each of these
   // only once, and the sheet opened again later is the plain list.
-  const { news: fresh, migrated: welcome, shelved } = app.firstRun;
+  const { news: fresh, migrated: welcome } = app.firstRun;
   const isNew = (version: string) => fresh.includes(version);
   const day = (date: string) => new Date(date).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
 
   // However it closes - Got it, Esc, the scrim, another sheet - the launch
   // news is spent and this version is seen.
   $effect(() => () => {
-    app.firstRun = { ...app.firstRun, news: [], migrated: null, shelved: null };
+    app.firstRun = { ...app.firstRun, news: [], migrated: null };
     if (app.settings.last_seen_version !== app.version) app.setSetting('last_seen_version', app.version);
   });
 
@@ -48,17 +48,6 @@
           {/each}
         </div>
         <p class="text-[12px] text-ink-3 mt-2.5">A copy of the old file is in Backup &amp; restore.</p>
-      </div>
-    {/if}
-    {#if shelved}
-      <div class="panel px-4 py-3.5 flex items-start gap-3" style:--c="var(--c-amber)">
-        <Icon name="library" size={18} class="text-tone-amber mt-0.5" />
-        <div class="flex-1 text-[12.5px] text-ink-2 leading-relaxed">
-          <div class="text-[13px] font-semibold text-ink-1">Your old notes are in the Library now</div>
-          The <b>Old notes</b> project is gone: its {fmtNum(shelved.pieces)} pieces are back in the
-          {fmtNum(shelved.docs)} files and {fmtNum(shelved.folders)} folders they came from,
-          each split on <span class="mono">***</span> the way they showed before. A backup was taken first.
-        </div>
       </div>
     {/if}
     {#each app.releases as r (r.version)}

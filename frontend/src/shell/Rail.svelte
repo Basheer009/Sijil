@@ -5,7 +5,7 @@
   Ctrl+click or a middle click opens a place in a window of its own.
   Projects can sit in groups (3.8; since 3.10 only while Settings › General
   says so): a heading that folds, takes a project dragged onto it, and has a
-  menu of its own. The Library section shows only while Settings says so.
+  menu of its own.
 -->
 <script lang="ts">
   import { app } from '$lib/app.svelte';
@@ -22,7 +22,6 @@
     const q = filter.trim().toLowerCase();
     return q ? app.projects.filter(p => p.name.toLowerCase().includes(q)) : app.projects;
   });
-  const libraryRail = $derived(app.settings.show_library ? slots.get('rail-library') || [] : []);
 
   /* Groups (3.8): each group's projects, in the rail's order, then the
    * projects in none. A folded group still shows the project on screen, so
@@ -45,7 +44,7 @@
   const grouped = $derived(app.groupsOn && app.groups.length > 0);
 
   /* Dragging a project onto a group: `text/sijil-project` only, so a
-   * Library row or a file from Explorer never lands here. `dropOn` is the
+   * file from Explorer never lands here. `dropOn` is the
    * group under the pointer, 0 for "no group". */
   let dropOn = $state<number | null>(null);
   const isProjectDrag = (e: DragEvent) => !!e.dataTransfer?.types.includes('text/sijil-project');
@@ -155,15 +154,7 @@
       </nav>
 
       <!-- Only the project list scrolls (3.10): the heading and the filter
-           stay in sight. The Library, when shown, scrolls in a block of its
-           own above them, never more than a third of the rail. -->
-      {#if libraryRail.length}
-        <div class="lib-block shrink-0 overflow-y-auto thin-scroll px-3">
-          {#each libraryRail as Section}
-            <Section />
-          {/each}
-        </div>
-      {/if}
+           stay in sight. -->
 
       <div class="shrink-0 px-3">
         <div class="rail-head" class:is-drop={dropOn === 0} role="group" aria-label="Projects"
@@ -207,7 +198,7 @@
                         ondblclick={() => app.startRenameGroup(g)}
                         oncontextmenu={e => app.openContextMenu('rail-group', e, g)}
                         title="{sec.folded ? 'Open' : 'Fold'} {g.name} - drag a project here to add it">
-                  <Icon name="chevronRight" size={11} stroke={2.4} class="text-ink-4 lib-chev {sec.folded ? '' : 'is-open'}" />
+                  <Icon name="chevronRight" size={11} stroke={2.4} class="text-ink-4 fold-chev {sec.folded ? '' : 'is-open'}" />
                   <span class="truncate">{g.name}</span>
                   <span class="rail-count group-hover:invisible">{sec.items.length || ''}</span>
                 </button>
@@ -291,11 +282,6 @@
       <button class="icon-btn strip-btn" class:is-active={isHere(0)} style="--c: var(--c-sky)" title="General" onclick={() => app.go(0)}>
         <Icon name="globe" size={16} class="text-tone-sky" />
       </button>
-      {#if app.settings.show_library}
-        <button class="icon-btn strip-btn" class:is-active={app.view === 'library'} title="Library (opens the sidebar)" onclick={() => app.toggleSetting('rail_collapsed')}>
-          <Icon name="library" size={16} />
-        </button>
-      {/if}
       <div class="w-6 h-px bg-line my-1.5"></div>
       <div class="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-1.5 w-full py-0.5">
         {#each sections as sec, i (sec.group?.id ?? 0)}
@@ -354,9 +340,6 @@
     background: rgb(var(--accent) / .16); box-shadow: inset 0 0 0 1px rgb(var(--accent) / .5);
   }
   .in-group :global(.rail-row) { padding-left: 22px; }
-  /* The Library's own block: a third of the rail at most, so the projects'
-     heading and filter below it are always in sight. */
-  .lib-block { max-height: 34%; }
   .group-empty {
     margin: 2px 0 4px 22px; padding: 6px 9px;
     border-radius: 8px; border: 1px dashed rgb(var(--line-2));

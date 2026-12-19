@@ -48,27 +48,3 @@ export const LINE_TOOLS = {
   upper: { label: 'UPPERCASE', run: t => t.toUpperCase() },
   lower: { label: 'lowercase', run: t => t.toLowerCase() },
 };
-
-export function splitSections(body, separator) {
-  const sep = (separator || '').trim();
-  if (!sep) return [body || ''];
-  const out = [[]];
-  for (const line of String(body || '').split('\n')) {
-    if (line.trim() === sep) out.push([]);
-    else out[out.length - 1].push(line);
-  }
-  return out.map(lines => lines.join('\n').replace(/^\n+|\n+$/g, '')).filter(s => s.trim());
-}
-
-/** Lines that look like separators: no letter or digit, repeated. */
-export function separatorGuesses(body) {
-  const counts = new Map();
-  for (const raw of String(body || '').split('\n')) {
-    const line = raw.trim();
-    if (line.length < 3 || line.length > 40 || /[\p{L}\p{N}]/u.test(line)) continue;
-    if (/^[`~]{3}/.test(line) || /^\|/.test(line)) continue;       // fences and tables
-    counts.set(line, (counts.get(line) || 0) + 1);
-  }
-  return [...counts.entries()].filter(([, n]) => n >= 2)
-    .sort((a, b) => b[1] - a[1]).slice(0, 4).map(([line, n]) => ({ line, n }));
-}

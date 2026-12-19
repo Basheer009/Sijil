@@ -1,8 +1,7 @@
 """Reading and writing the user's own text files.
 
-Two features touch real files on disk: a scratch can be backed by a file (Sijil
-keeps only the path, the text stays in the file), and the Library imports
-files and folders. Both need the same care, so it lives here once:
+Exports write text files and the Scratchpad reads them, and both need the same
+care, so it lives here once:
 
 - The encoding is detected, remembered and written back the same way. A log
   saved by Notepad as UTF-16, or a Windows-1256 file of Arabic, must not come
@@ -24,14 +23,13 @@ from typing import Any
 # more, but a 200 MB log pasted into SQLite on every keystroke would not.
 MAX_BYTES = 20 * 1024 * 1024
 
-# What a folder import picks up. Anything else in the folder - images, builds,
-# the odd .exe - is skipped rather than read as mojibake.
+# What is text by its name. Anything else - images, builds, the odd .exe - is
+# not read as mojibake.
 TEXT_SUFFIXES = {
     ".txt", ".md", ".markdown", ".log", ".text", ".rst", ".csv", ".tsv", ".json",
     ".yaml", ".yml", ".ini", ".cfg", ".conf", ".toml", ".xml", ".sql", ".sh",
     ".bat", ".ps1", ".py", ".js", ".ts", ".kt", ".java", ".dart", ".env.example",
 }
-SKIP_DIRS = {"__pycache__", "node_modules", ".git", ".venv", "venv", "build", "dist"}
 
 
 class FileProblem(ValueError):
@@ -118,17 +116,3 @@ def write(path: str | Path, text: str, encoding: str = "utf-8", eol: str = "") -
 def is_text_name(name: str) -> bool:
     low = name.lower()
     return any(low.endswith(s) for s in TEXT_SUFFIXES)
-
-
-def walk(root: str | Path, limit: int = 2000) -> list[Path]:
-    """The text files under a folder, in a stable order, hidden things skipped."""
-    base = Path(root)
-    found: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
-        for name in sorted(filenames, key=str.lower):
-            if not name.startswith(".") and is_text_name(name):
-                found.append(Path(dirpath) / name)
-                if len(found) >= limit:
-                    return found
-    return found

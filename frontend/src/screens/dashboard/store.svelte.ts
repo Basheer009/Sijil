@@ -1,6 +1,6 @@
 /* The Dashboard: every project at a glance, or one - what moved this week,
- * what is waiting, and where to pick up. A view of its own, like a Library
- * file, not a place: it belongs to all of them. Read-only; every row opens
+ * what is waiting, and where to pick up. A view of its own, not
+ * a place: it belongs to all of them. Read-only; every row opens
  * the thing it names. */
 
 import { app } from '$lib/app.svelte';

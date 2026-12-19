@@ -17,8 +17,7 @@
   let text = $state(given);
   // svelte-ignore state_referenced_locally
   let to = $state<'note' | 'todo'>(givenTo || (app.setting('paste_target') === 'todo' ? 'todo' : 'note'));
-  // The Library belongs to no place: a paste there goes to General.
-  let pid = $state(app.view === 'library' ? 0 : app.pid);
+  let pid = $state(app.pid);
   let busy = $state(false);
 
   let box: HTMLTextAreaElement;

@@ -33,7 +33,6 @@
   }
 
   function where(it: any) {
-    if (it.kind === 'library') return ['Library', ...(it.trail || [])].join(' / ');
     if (it.kind === 'file') return it.project_name || shortPath(it.group);
     return it.project_name || 'General';
   }
@@ -90,7 +89,7 @@
   <div class="flex items-center gap-3 px-4 h-14 border-b border-line shrink-0">
     <Icon name="searchAll" size={18} class="text-accent" />
     <input bind:this={input} use:autofocus={'select'} class="field-bare text-[15px]" spellcheck="false" dir={dirOf(ev.q)}
-           placeholder="Search everywhere — sessions, notes, todos, pictures, the Library, docs…"
+           placeholder="Search everywhere — sessions, notes, todos, pictures, docs…"
            bind:value={ev.q} oninput={() => ev.queue()} onkeydown={onKey}>
     {#if ev.loading}<span class="spinner shrink-0"></span>{/if}
     <kbd>Esc</kbd>
@@ -164,7 +163,7 @@
               {#if it.archived}<span class="chip chip-quiet h-[18px]! text-[10px]!">archived</span>{/if}
               <span class="flex-1"></span>
               <span class="ev-where" style:--c="var(--c-{it.project_color || (it.project_id ? 'tan' : 'sky')})">
-                {#if it.kind !== 'library' && it.kind !== 'file'}<span class="dot"></span>{/if}
+                {#if it.kind !== 'file'}<span class="dot"></span>{/if}
                 <span class="truncate">{where(it)}</span>
               </span>
               {#if it.kind === 'note' || it.kind === 'todo'}<span class="item-num" title="{it.kind}:{it.id}">#{it.id}</span>{/if}

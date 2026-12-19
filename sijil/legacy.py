@@ -22,7 +22,7 @@ The rules, in the order they are tried for each entry:
 2.0 filed those pieces as responses in an "Old notes" *project*, which gave
 them project tabs and a sync button they could never use. 2.1 moves them to
 the Library (`old_notes_to_library`); a v1 file converted today goes straight
-there.
+there - and, since 3.17, on into notes (`library_to_notes`).
 
 Deleting this module once no v1 or 2.0 file is left anywhere is fine; nothing
 else imports it except `Database._open`.
@@ -106,6 +106,36 @@ def _guess_root(conn: sqlite3.Connection, rels: list[str]) -> str:
     return best
 
 
+# The Library (2.1 to 3.16) was imported files and folders. 3.17 turned it into
+# notes; the tables are only made again on the way there, for an older notebook.
+_LIBRARY_TABLES = """
+CREATE TABLE IF NOT EXISTS library_folders (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id   INTEGER REFERENCES library_folders(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    source_path TEXT NOT NULL DEFAULT '',
+    collapsed   INTEGER NOT NULL DEFAULT 1,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_library_folders_parent ON library_folders(parent_id);
+
+CREATE TABLE IF NOT EXISTS library_docs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_id   INTEGER REFERENCES library_folders(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    body        TEXT NOT NULL DEFAULT '',
+    separator   TEXT NOT NULL DEFAULT '',
+    source_path TEXT NOT NULL DEFAULT '',
+    char_count  INTEGER NOT NULL DEFAULT 0,
+    written_at  REAL NOT NULL DEFAULT 0,
+    imported_at REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_library_docs_folder ON library_docs(folder_id);
+"""
+
+
 def build_library(conn: sqlite3.Connection, pieces: list[dict[str, Any]], root_name: str,
                   root_path: str = "") -> dict[str, int]:
     """File pieces of old text files as the folders and files they came from.
@@ -116,6 +146,9 @@ def build_library(conn: sqlite3.Connection, pieces: list[dict[str, Any]], root_n
     remembers that separator - so it opens split exactly as it used to show.
     """
     now = time.time()
+    for statement in _LIBRARY_TABLES.split(";"):
+        # One at a time: `executescript` would commit half a conversion.
+        conn.execute(statement)
     by_file: dict[str, list[dict[str, Any]]] = {}
     for piece in pieces:
         by_file.setdefault(piece["rel"].replace("\\", "/"), []).append(piece)
@@ -473,18 +506,23 @@ def default_folder(conn: sqlite3.Connection, place: Optional[int]) -> int:
     filed. v3 has no Unfiled: every note is in a folder. Found by name, so a
     folder the user renamed stops being the default and a new Scratch is made
     the next time one is needed."""
+    return _folder_called(conn, place, DEFAULT_FOLDER)
+
+
+def _folder_called(conn: sqlite3.Connection, place: Optional[int], name: str) -> int:
+    """A place's note folder of that name, made when it is missing."""
     owner = "project_id = ?" if place else "project_id IS NULL"
     args: tuple[Any, ...] = (place,) if place else ()
     row = conn.execute(
         f"SELECT id FROM note_folders WHERE {owner} AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1",
-        (*args, DEFAULT_FOLDER)).fetchone()
+        (*args, name)).fetchone()
     if row:
         return int(row[0])
     order = conn.execute(
         f"SELECT COALESCE(MAX(sort_order), -1) + 1 FROM note_folders WHERE {owner}", args).fetchone()[0]
     cur = conn.execute(
         "INSERT INTO note_folders(project_id, name, sort_order, created_at) VALUES (?, ?, ?, ?)",
-        (place, DEFAULT_FOLDER, order, time.time()))
+        (place, name, order, time.time()))
     return int(cur.lastrowid)
 
 
@@ -530,15 +568,57 @@ def more_hidden_commands(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('v37_hidden_commands', 'true')")
 
 
-def library_on(conn: sqlite3.Connection) -> None:
-    """3.8 hides the Library unless asked for: it began as a home for one
-    person's old notes. A notebook that already holds files there keeps it
-    in sight. Once (`v38_library`); after that the setting is the user's."""
-    if conn.execute("SELECT 1 FROM settings WHERE key = 'v38_library'").fetchone():
-        return
-    if conn.execute("SELECT 1 FROM library_docs LIMIT 1").fetchone():
-        conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('show_library', 'true')")
-    conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('v38_library', 'true')")
+LIBRARY_FOLDER = "Library"
+
+
+def has_library(conn: sqlite3.Connection) -> bool:
+    """Whether there are Library files still to become notes."""
+    return "library_docs" in _tables(conn) and bool(
+        conn.execute("SELECT 1 FROM library_docs LIMIT 1").fetchone())
+
+
+def library_to_notes(conn: sqlite3.Connection) -> int:
+    """3.17: the Library is gone, and each of its files is a note - text, as
+    it was, in a folder called Library in General. Its title is the path it
+    had on the shelf, and its dates are the file's own, so seventy files do
+    not arrive as the newest notes there are. A Library that was switched off
+    was out of sight by choice, and its notes are archived. The tables go with it; an older
+    Sijil that opens the notebook makes them again, empty, and anything put in
+    them comes along the next time."""
+    present = _tables(conn)
+    if "library_docs" not in present:
+        return 0
+    folders = {int(r["id"]): (r["parent_id"], r["name"])
+               for r in conn.execute("SELECT id, parent_id, name FROM library_folders")}
+    tops = sum(1 for parent, _ in folders.values() if not parent)
+
+    def trail(folder_id: Optional[int]) -> list[str]:
+        out: list[str] = []
+        seen: set[int] = set()
+        while folder_id and folder_id in folders and folder_id not in seen:
+            seen.add(folder_id)
+            parent, name = folders[folder_id]
+            # One folder holding everything says nothing about any file in it.
+            if parent or tops > 1:
+                out.insert(0, name)
+            folder_id = parent
+        return out
+
+    rows = conn.execute("SELECT * FROM library_docs ORDER BY id").fetchall()
+    if rows:
+        shelf = _folder_called(conn, None, LIBRARY_FOLDER)
+        off = conn.execute("SELECT 1 FROM settings WHERE key = 'show_library'"
+                           " AND value = 'false'").fetchone()
+        for r in rows:
+            at = r["written_at"] or r["imported_at"]
+            conn.execute(
+                "INSERT INTO notes(project_id, folder_id, title, body, char_count, plain,"
+                " archived, created_at, updated_at) VALUES (NULL,?,?,?,?,1,?,?,?)",
+                (shelf, " / ".join([*trail(r["folder_id"]), r["name"]]), r["body"], len(r["body"]),
+                 1 if off else 0, at, at))
+    conn.execute("DROP TABLE library_docs")
+    conn.execute("DROP TABLE library_folders")
+    return len(rows)
 
 
 def drop_made_descriptions(conn: sqlite3.Connection) -> int:

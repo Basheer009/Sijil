@@ -8,7 +8,6 @@ import './commands';
 import './media';
 import './pad';
 import './cmem';
-import './library';
 import './dashboard';
 import './sheets';
 import './settings';

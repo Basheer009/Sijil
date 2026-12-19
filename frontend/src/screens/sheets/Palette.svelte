@@ -1,5 +1,5 @@
 <!--
-  The command palette (Ctrl+K): jump to a place, a tab or a Library file, or
+  The command palette (Ctrl+K): jump to a place or a tab, or
   run a command. Every command goes through the shell - `app.go`, `app.act`,
   `app.openSheet` - never into another screen's code, so a command whose
   screen offers nothing yet is simply not listed.
@@ -24,10 +24,6 @@
   let q = $state('');
   let idx = $state(0);
   let list: HTMLDivElement;
-  // Library files are listed once something is typed. Asked for when the
-  // palette opens: the Library may have changed since the launch.
-  let libDocs = $state<{ id: number; name: string }[]>([]);
-  GET('/api/library').then(r => { libDocs = r.docs || []; }).catch(() => {});
 
   /** A screen's action, only when that screen offers it. */
   const offered = (name: string, item: Item): Item[] => (app.has(name) ? [item] : []);
@@ -50,16 +46,14 @@
   }
 
   const actions = $derived.by((): Item[] => {
-    // The Library belongs to no place; the Dashboard to the one it shows.
-    const here = app.view === 'library' ? null : app.pid;
+    const here = app.pid;
     const place = app.view === 'place' || app.focused;
     const dark = app.settings.theme === 'dark';
     return [
       { label: 'Search everywhere', hint: 'Ctrl+Shift+F', icon: 'searchAll', run: () => app.openSheet('everywhere') },
       ...(app.focused
         ? [{ label: 'Open the main window', icon: 'window', run: () => app.openWindow(null) }]
-        : here === null ? []
-          : [{ label: `Open ${app.placeName(here)} in a new window`, hint: 'Ctrl+Shift+N', icon: 'newWindow', run: () => app.openWindow(here) }]),
+        : [{ label: `Open ${app.placeName(here)} in a new window`, hint: 'Ctrl+Shift+N', icon: 'newWindow', run: () => app.openWindow(here) }]),
       ...offered('newNote', { label: 'New note', hint: 'N', icon: 'note', run: () => app.act('newNote') }),
       ...(tabs.has('todos') ? [{ label: 'New todo', icon: 'todo', run: newTodo }] : []),
       ...offered('newCommand', { label: 'New command', icon: 'terminal', run: () => app.act('newCommand') }),
@@ -84,10 +78,6 @@
       { label: 'Export this place…', icon: 'download', run: () => app.act('exportHere') },
       { label: 'New project', icon: 'plus', run: () => app.openSheet('project', { project: null }) },
       { label: 'General', hint: 'notes, todos and media of no project', icon: 'globe', run: () => app.go(0) },
-      ...(app.settings.show_library ? [
-        ...offered('importLibrary', { label: 'Import files into the Library', icon: 'upload', run: () => app.act('importLibrary', 'files') }),
-        ...offered('importLibrary', { label: 'Import a folder into the Library', icon: 'library', run: () => app.act('importLibrary', 'folder') }),
-      ] : []),
       ...(app.groupsOn ? [{ label: 'New group of projects', icon: 'layers', run: () => app.startGroup() }] : []),
       { label: app.settings.rail_collapsed ? 'Expand the sidebar' : 'Collapse the sidebar', hint: 'Ctrl+B', icon: 'panelClose', run: () => app.toggleSetting('rail_collapsed') },
       { label: "What's new", hint: `v${app.version}`, icon: 'sparkle', run: () => app.openSheet('news') },
@@ -106,7 +96,7 @@
 
   /** The tabs of the place on screen, by their names ("Sessions", "Media"),
    *  numbered as the keys 1-7 reach them. */
-  const tabItems = $derived(app.view === 'library' ? [] : app.tabs.map((t, i): Item => ({
+  const tabItems = $derived(app.tabs.map((t, i): Item => ({
     label: app.label(t), hint: `${app.placeName(app.pid)} · ${i + 1}`,
     icon: text(t.icon), run: () => app.setTab(t.key),
   })));
@@ -124,10 +114,8 @@
   const items = $derived.by((): Item[] => {
     const needle = q.trim().toLowerCase();
     if (!needle) return [...actions.slice(0, 10), ...places.slice(0, 8)];
-    // Tabs and Library files only once something is typed: seventy files
-    // would bury every command.
-    const lib = (app.settings.show_library ? libDocs : []).map((d): Item => ({ label: d.name, hint: 'Library', icon: 'fileText', run: () => app.act('openLibDoc', d.id) }));
-    return [...places, ...tabItems, ...lib, ...actions]
+    // Tabs only once something is typed: they would bury the commands.
+    return [...places, ...tabItems, ...actions]
       .map(item => ({ item, s: score(item.label, needle) }))
       .filter(x => x.s < 9)
       .sort((a, b) => a.s - b.s)

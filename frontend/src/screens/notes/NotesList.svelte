@@ -115,7 +115,7 @@
                       onclick={() => notes.toggleFold(g.key)} ondblclick={() => g.folder && notes.startRename(g.folder)}
                       oncontextmenu={e => g.folder && app.openContextMenu('note-folder', e, g.folder)}
                       title={g.folder ? 'Click to fold · double-click to rename · drop a note here to move it' : 'Notes from folders of other places'}>
-                <span class="ico text-ink-4 lib-chev" class:is-open={!g.folded}><Icon name="chevronRight" size={11} stroke={2.4} /></span>
+                <span class="ico text-ink-4 fold-chev" class:is-open={!g.folded}><Icon name="chevronRight" size={11} stroke={2.4} /></span>
                 <Icon name={g.folder ? (g.folded ? 'folder' : 'folderOpen') : 'inbox'} size={14} class={g.folder ? 'text-tone-amber' : 'text-ink-4'} />
                 <span class="flex-1 truncate text-start">{g.label}</span>
                 <span class="rail-count group-hover:invisible">{g.count || ''}</span>

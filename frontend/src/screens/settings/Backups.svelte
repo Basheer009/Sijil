@@ -19,7 +19,7 @@
 
   const LABELS: Record<string, string> = {
     launch: 'On launch', manual: 'Manual', 'before-restore': 'Before a restore', 'pre-v2': 'Before the v2 upgrade',
-    'pre-library': 'Before old notes moved to the Library', 'pre-notes': 'Before scratch moved into Notes',
+    'pre-library': 'Before 2.1 moved old notes', 'pre-3.17': 'Before 3.17 made things simpler', 'pre-notes': 'Before scratch moved into Notes',
   };
   const labelOf = (b: Backup) => LABELS[b.label] || b.label || 'Backup';
 

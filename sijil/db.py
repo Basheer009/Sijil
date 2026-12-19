@@ -23,10 +23,6 @@ The split is by *author*, which is the whole of the v2 design:
 
 Notes, todos and media with `project_id IS NULL` are "General" - the ones
 that belong to no project. Responses always belong to one.
-
-    library            files and folders the user imported. Not a project:
-                       no responses, no sync - a shelf of documents, each
-                       split into sections on a separator the user chooses.
 """
 
 from __future__ import annotations
@@ -297,35 +293,6 @@ CREATE TABLE IF NOT EXISTS pad_files (
     copy       TEXT NOT NULL DEFAULT '',
     decided_at REAL NOT NULL
 );
-
--- The Library: imported folders (nested as they were on disk) and files.
--- Deleting a folder takes what is inside it; nothing here touches the disk.
-CREATE TABLE IF NOT EXISTS library_folders (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    parent_id   INTEGER REFERENCES library_folders(id) ON DELETE CASCADE,
-    name        TEXT NOT NULL,
-    source_path TEXT NOT NULL DEFAULT '',
-    collapsed   INTEGER NOT NULL DEFAULT 1,
-    sort_order  INTEGER NOT NULL DEFAULT 0,
-    created_at  REAL NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_library_folders_parent ON library_folders(parent_id);
-
--- `separator` is a line that splits the document into sections: `***` turns
--- a long file of pasted answers back into the pieces it was made of.
-CREATE TABLE IF NOT EXISTS library_docs (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    folder_id   INTEGER REFERENCES library_folders(id) ON DELETE CASCADE,
-    name        TEXT NOT NULL,
-    body        TEXT NOT NULL DEFAULT '',
-    separator   TEXT NOT NULL DEFAULT '',
-    source_path TEXT NOT NULL DEFAULT '',
-    char_count  INTEGER NOT NULL DEFAULT 0,
-    written_at  REAL NOT NULL DEFAULT 0,        -- the file's own date
-    imported_at REAL NOT NULL,
-    updated_at  REAL NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_library_docs_folder ON library_docs(folder_id);
 
 CREATE TABLE IF NOT EXISTS tags (
     id    INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -737,8 +704,6 @@ class Database:
         self.steps_path = path.with_name(f"{path.stem}-steps{path.suffix}")
         self._lock = threading.RLock()
         self.migrated: dict[str, Any] = {}
-        # What the 2.1 upgrade moved into the Library, for the What's new sheet.
-        self.shelved: dict[str, Any] = {}
         # What the 2.5 upgrade moved from scratch into notes.
         self.merged: dict[str, Any] = {}
         # What v3 decided about the notes from before: how many stayed
@@ -793,12 +758,12 @@ class Database:
             if legacy_file:
                 self.migrated = legacy.convert(self._conn)
             self._conn.commit()
-            # 2.0 filed the old notes folder as a project; 2.1 moves it to the
-            # Library. Snapshotted first, like every conversion.
+            # 2.0 filed the old notes folder as a project; 2.1 gave it back its
+            # files (the Library, notes since 3.17). Snapshotted first.
             shelved = False
             if not legacy_file and legacy.has_old_notes_project(self._conn):
                 self._snapshot("pre-library")
-                self.shelved = legacy.old_notes_to_library(self._conn, self.path.parent)
+                legacy.old_notes_to_library(self._conn, self.path.parent)
                 self._conn.commit()
                 shelved = True
             # 2.5 folds scratch into notes: each place's scratch becomes plain
@@ -826,10 +791,26 @@ class Database:
             legacy.drop_made_descriptions(self._conn)
             legacy.spread_colors(self._conn)
             legacy.more_hidden_commands(self._conn)
-            legacy.library_on(self._conn)
             legacy.marks_to_tags(self._conn)
             legacy.files_into_notes(self._conn)
             legacy.claude_mem_tab(self._conn)
+            self._conn.commit()
+            self._simpler_317(legacy)
+
+    def _simpler_317(self, legacy: Any) -> None:
+        """What 3.17 took away, and where the things kept in it went. A
+        notebook with none of it is left alone; one with any is copied first."""
+        todo = [step for needed, step in (
+            (legacy.has_library, legacy.library_to_notes),) if needed(self._conn)]
+        if todo:
+            self._snapshot("pre-3.17")
+            for step in todo:
+                step(self._conn)
+            self._conn.commit()
+            self._conn.execute("VACUUM main")
+        else:
+            # An empty shelf still has its tables.
+            legacy.library_to_notes(self._conn)
             self._conn.commit()
 
     def _steps_out_of_main(self) -> bool:
@@ -2545,7 +2526,7 @@ class Database:
         }
 
     # ── search everywhere ───────────────────────────────────────────────────
-    SEARCH_KINDS = ("response", "note", "todo", "media", "library")
+    SEARCH_KINDS = ("response", "note", "todo", "media")
 
     def search_all(self, query: str, kinds: Optional[Iterable[str]] = None,
                    limit: int = 8) -> list[dict[str, Any]]:
@@ -2723,151 +2704,11 @@ class Database:
         } for t in rows]
         return {"total": total, "items": items}
 
-    def _search_library(self, query: str, limit: int) -> dict[str, Any]:
-        where, args = _like_filter("d", ("name", "body"), query)
-        where_sql = " AND ".join(where) or "1=1"
-        total = int(self._scalar(f"SELECT COUNT(*) FROM library_docs d WHERE {where_sql}", args))
-        rows = self._all(f"""
-            SELECT d.id, d.name, d.folder_id, d.body, d.updated_at FROM library_docs d
-            WHERE {where_sql} ORDER BY d.name COLLATE NOCASE LIMIT ?""", [*args, limit])
-        items = [{
-            "id": d["id"], "project_id": None, "at": d["updated_at"], "title": d["name"],
-            "trail": self._folder_trail(d["folder_id"]), "snippet": snippet(d["body"], query),
-        } for d in rows]
-        return {"total": total, "items": items}
-
     @staticmethod
     def _quote(text: str) -> str:
         """A string literal for SQL. Only for text that has been through
         `parse_search` and ends up inside `instr()`, never as a predicate."""
         return "'" + text.replace("'", "''") + "'"
-
-    # ── library ─────────────────────────────────────────────────────────────
-    def library(self) -> dict[str, Any]:
-        """The whole shelf, without bodies: enough to draw the rail."""
-        folders = self._all("""
-            SELECT f.*, (SELECT COUNT(*) FROM library_docs d WHERE d.folder_id = f.id) AS doc_count
-            FROM library_folders f ORDER BY f.sort_order, f.name COLLATE NOCASE""")
-        docs = self._all("""
-            SELECT id, folder_id, name, separator, source_path, char_count, written_at,
-                   imported_at, updated_at
-            FROM library_docs ORDER BY name COLLATE NOCASE""")
-        return {"folders": folders, "docs": docs}
-
-    def library_doc(self, doc_id: int) -> Optional[dict[str, Any]]:
-        row = self._one("""
-            SELECT d.*, f.name AS folder_name FROM library_docs d
-            LEFT JOIN library_folders f ON f.id = d.folder_id WHERE d.id = ?""", (doc_id,))
-        if row:
-            row["trail"] = self._folder_trail(row["folder_id"])
-        return row
-
-    def _folder_trail(self, folder_id: Optional[int]) -> list[str]:
-        """The names from the top of the shelf down to a folder."""
-        trail: list[str] = []
-        seen: set[int] = set()
-        while folder_id and folder_id not in seen:
-            seen.add(folder_id)
-            row = self._one("SELECT name, parent_id FROM library_folders WHERE id = ?", (folder_id,))
-            if not row:
-                break
-            trail.insert(0, row["name"])
-            folder_id = row["parent_id"]
-        return trail
-
-    def create_library_folder(self, name: str, parent_id: Optional[int] = None,
-                              source_path: str = "", collapsed: bool = True,
-                              conn: Optional[sqlite3.Connection] = None) -> int:
-        with self._lock:
-            c = conn or self._conn
-            order = int(c.execute(
-                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM library_folders"
-                " WHERE parent_id IS ?", (parent_id,)).fetchone()[0])
-            cur = c.execute(
-                "INSERT INTO library_folders(parent_id, name, source_path, collapsed, sort_order,"
-                " created_at) VALUES (?,?,?,?,?,?)",
-                (parent_id, name.strip() or "Folder", source_path, 1 if collapsed else 0, order,
-                 time.time()))
-            if conn is None:
-                self._conn.commit()
-            return int(cur.lastrowid)
-
-    def update_library_folder(self, folder_id: int, **fields: Any) -> None:
-        sets, args = [], []
-        if str(fields.get("name") or "").strip():
-            sets.append("name = ?")
-            args.append(str(fields["name"]).strip())
-        if "collapsed" in fields:
-            sets.append("collapsed = ?")
-            args.append(1 if fields["collapsed"] in (True, 1, "1", "true") else 0)
-        if "parent_id" in fields:
-            parent = int(fields["parent_id"] or 0) or None
-            # A folder cannot go inside itself or anything under it.
-            if parent and folder_id in self._ancestors(parent):
-                raise ValueError("A folder cannot move inside itself.")
-            sets.append("parent_id = ?")
-            args.append(parent)
-        if sets:
-            self._run(f"UPDATE library_folders SET {', '.join(sets)} WHERE id = ?",
-                      [*args, folder_id])
-
-    def _ancestors(self, folder_id: int) -> set[int]:
-        """A folder and every folder above it."""
-        out: set[int] = set()
-        current: Optional[int] = folder_id
-        while current and current not in out:
-            out.add(current)
-            row = self._one("SELECT parent_id FROM library_folders WHERE id = ?", (current,))
-            current = row["parent_id"] if row else None
-        return out
-
-    def delete_library_folder(self, folder_id: int) -> None:
-        self._run("DELETE FROM library_folders WHERE id = ?", (folder_id,))
-
-    def add_library_doc(self, folder_id: Optional[int], name: str, body: str,
-                        source_path: str = "", written_at: float = 0.0, separator: str = "",
-                        conn: Optional[sqlite3.Connection] = None) -> int:
-        now = time.time()
-        body = clean_text(body)
-        with self._lock:
-            c = conn or self._conn
-            cur = c.execute(
-                "INSERT INTO library_docs(folder_id, name, body, separator, source_path,"
-                " char_count, written_at, imported_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                (folder_id, name.strip() or "Untitled", body, separator, source_path, len(body),
-                 written_at or now, now, now))
-            if conn is None:
-                self._conn.commit()
-            return int(cur.lastrowid)
-
-    def update_library_doc(self, doc_id: int, **fields: Any) -> Optional[dict[str, Any]]:
-        sets, args = [], []
-        if str(fields.get("name") or "").strip():
-            sets.append("name = ?")
-            args.append(str(fields["name"]).strip())
-        if "separator" in fields:
-            # One line only: a separator is matched against whole lines.
-            sep = clean_text(str(fields["separator"] or "")).split("\n")[0].strip()
-            sets.append("separator = ?")
-            args.append(sep[:80])
-        if "folder_id" in fields:
-            sets.append("folder_id = ?")
-            args.append(int(fields["folder_id"] or 0) or None)
-        if "body" in fields:
-            body = clean_text(fields["body"])
-            sets += ["body = ?", "char_count = ?"]
-            args += [body, len(body)]
-        if "written_at" in fields:
-            sets.append("written_at = ?")
-            args.append(float(fields["written_at"] or 0))
-        if sets:
-            sets.append("updated_at = ?")
-            args += [time.time(), doc_id]
-            self._run(f"UPDATE library_docs SET {', '.join(sets)} WHERE id = ?", args)
-        return self.library_doc(doc_id)
-
-    def delete_library_doc(self, doc_id: int) -> None:
-        self._run("DELETE FROM library_docs WHERE id = ?", (doc_id,))
 
     # ── dashboard ───────────────────────────────────────────────────────────
     def dashboard(self, place: Optional[int] = None, everywhere: bool = True,
@@ -3041,7 +2882,6 @@ class Database:
             "responses": int(self._scalar("SELECT COUNT(*) FROM responses")),
             "notes": int(self._scalar("SELECT COUNT(*) FROM notes")),
             "todos": int(self._scalar("SELECT COUNT(*) FROM todos WHERE done = 0")),
-            "library": int(self._scalar("SELECT COUNT(*) FROM library_docs")),
             "media": int(self._scalar("SELECT COUNT(*) FROM media")),
             "characters": int(self._scalar("SELECT COALESCE(SUM(char_count), 0) FROM responses")),
             "db_path": str(self.path),

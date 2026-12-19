@@ -84,7 +84,7 @@
         <div class="flex items-center gap-2" class:mb-2.5={media.inboxOpen}>
           <button class="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-2 hover:text-ink-1"
                   onclick={() => (media.inboxOpen = !media.inboxOpen)}>
-            <Icon name="chevronRight" size={11} stroke={2.4} class="lib-chev {media.inboxOpen ? 'is-open' : ''}" />
+            <Icon name="chevronRight" size={11} stroke={2.4} class="fold-chev {media.inboxOpen ? 'is-open' : ''}" />
             <Icon name="camera" size={14} class="text-accent" />
             <span>{shown.length} new screenshot{shown.length === 1 ? '' : 's'}</span>
           </button>

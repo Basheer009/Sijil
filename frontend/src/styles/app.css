@@ -585,7 +585,7 @@ button.chip:hover { filter: brightness(1.12); }
 .day-head-hint, .day-head-count { font-size: 11px; color: rgb(var(--text-4)); font-variant-numeric: tabular-nums; }
 
 /* ── prose ──────────────────────────────────────────────────────────────── */
-/* The reading column - the feed, a note, a doc, a Library file - is as wide
+/* The reading column - the feed, a note, a doc - is as wide
    as the user set it (`read_width`), or the whole pane. */
 .read-col { max-width: var(--read-w, 1100px); }
 
@@ -1139,25 +1139,10 @@ html.light .scrim { background: rgb(60 44 28 / .28); }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* ── the Library in the rail ────────────────────────────────────────────── */
-.lib-row { height: 28px; gap: 6px; font-size: 12.5px; }
-.lib-chev { transition: transform .14s ease; }
-.lib-chev.is-open { transform: rotate(90deg); }
+/* ── headings that fold ─────────────────────────────────────────────────── */
+.fold-chev { transition: transform .14s ease; }
+.fold-chev.is-open { transform: rotate(90deg); }
 .rail-row.is-drop, .rail-head.is-drop { background: rgb(var(--accent) / .16); box-shadow: inset 0 0 0 1px rgb(var(--accent) / .5); border-radius: 8px; }
-.lib-badge {
-  color: rgb(var(--c-amber));
-  background: rgb(var(--c-amber) / .13);
-  box-shadow: inset 0 0 0 1px rgb(var(--c-amber) / .3);
-}
-.lib-section .sec-actions { opacity: 0; transition: opacity .12s; }
-.lib-section:hover .sec-actions, .lib-section:focus-within .sec-actions { opacity: 1; }
-.sec-num {
-  min-width: 20px; height: 18px; padding: 0 5px; border-radius: 6px;
-  display: inline-grid; place-items: center;
-  background: rgb(var(--surface-3)); color: rgb(var(--text-3));
-  font-weight: 650; font-variant-numeric: tabular-nums;
-}
-.lib-section { content-visibility: auto; contain-intrinsic-size: auto 240px; }
 
 /* ── folded panes ───────────────────────────────────────────────────────── */
 .pane-handle {

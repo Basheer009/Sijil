@@ -62,7 +62,6 @@ export const ICONS = {
   selected: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   panelClose: '<rect width="18" height="18" x="3" y="3" rx="2.5"/><path d="M9 3v18M16 15l-3-3 3-3"/>',
   panelOpen: '<rect width="18" height="18" x="3" y="3" rx="2.5"/><path d="M9 3v18M13.5 9l3 3-3 3"/>',
-  library: '<path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/>',
   wrap: '<path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4"/><path d="m16 16-2 2 2 2M3 18h7"/>',
   lineNumbers: '<path d="M10 12h11M10 18h11M10 6h11M4 10h2M4 6h1v4M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
   replace: '<path d="M14 4a2 2 0 0 1 2-2M16 10a2 2 0 0 1-2-2M20 2a2 2 0 0 1 2 2M22 8a2 2 0 0 1-2 2M3 7l3 3 3-3M6 10V5a3 3 0 0 1 3-3h1"/><rect x="2" y="14" width="8" height="8" rx="2"/>',
@@ -94,7 +93,7 @@ export const ICONS = {
 };
 
 /** The icon for a kind of thing, in search results and anywhere else. */
-export const KIND_ICON = { response: 'responses', note: 'note', todo: 'todo', scratch: 'scratch', library: 'fileText', file: 'book', media: 'image' };
+export const KIND_ICON = { response: 'responses', note: 'note', todo: 'todo', scratch: 'scratch', file: 'book', media: 'image' };
 
 export function icon(name, size = 16, stroke = 1.8) {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor"`

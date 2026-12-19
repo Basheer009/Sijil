@@ -73,7 +73,7 @@ def dump(path: Path) -> list[str]:
 def reopen_changes_nothing(path: Path) -> None:
     before, backups = dump(path), sorted((path.parent / "backups").glob("*.db"))
     db = Database(path)
-    assert not db.migrated and not db.shelved and not db.merged
+    assert not db.migrated and not db.merged
     db.close()
     assert dump(path) == before
     assert sorted((path.parent / "backups").glob("*.db")) == backups, "a second open took a snapshot"
@@ -152,7 +152,7 @@ def test_v1_notebook_is_converted_by_author(sandbox):
     assert "reserved" not in {r["name"] for r in query(path, "PRAGMA table_info(projects)")}
     assert not query(path, "SELECT 1 FROM settings WHERE key = 'v1_only_setting'")
 
-    # Projects: the notes home is General now, orchard went to the Library.
+    # Projects: the notes home is General now, orchard became a note.
     assert [r["name"] for r in query(path, "SELECT name FROM projects")] == ["lantern"]
     responses = query(path, "SELECT * FROM responses ORDER BY occurred_at")
     assert [r["origin"] for r in responses] == ["claude", "claude"]
@@ -175,14 +175,53 @@ def test_v1_notebook_is_converted_by_author(sandbox):
     todo = query(path, "SELECT * FROM todos")
     assert [t["text"] for t in todo] == ["Tonight\nRefill the lantern before dusk"]
 
-    # The pieces of pears.txt are one Library file again, split where they were.
-    doc = query(path, "SELECT d.*, f.name AS folder FROM library_docs d"
-                      " JOIN library_folders f ON f.id = d.folder_id")
-    assert [(d["name"], d["folder"], d["separator"]) for d in doc] == [("pears.txt", "orchard", "***")]
+    # The pieces of pears.txt are one file again, and that file a note.
+    doc = query(path, "SELECT n.*, f.name AS folder FROM notes n"
+                      " JOIN note_folders f ON f.id = n.folder_id WHERE f.name = 'Library'")
+    assert [(d["title"], d["project_id"]) for d in doc] == [("orchard / pears.txt", None)]
     assert doc[0]["body"] == "Pears ripen off the tree.\n\n***\n\nPick them hard and green."
-    assert query(path, "SELECT value FROM settings WHERE key = 'show_library'")[0]["value"] == "true"
 
     reopen_changes_nothing(path)
+
+
+# ── 3.17: the Library becomes notes ─────────────────────────────────────────
+
+
+def shelf(path, *, shown):
+    """A 3.16 notebook with files in its Library: one loose, one nested."""
+    from sijil import legacy
+    conn = fresh(path)
+    for statement in legacy._LIBRARY_TABLES.split(";"):
+        conn.execute(statement)
+    conn.execute("INSERT INTO library_folders(id, parent_id, name, created_at) VALUES (1, NULL, 'Old', ?)", (T,))
+    conn.execute("INSERT INTO library_folders(id, parent_id, name, created_at) VALUES (2, 1, 'work', ?)", (T,))
+    conn.executemany("INSERT INTO library_docs(folder_id, name, body, separator, written_at, imported_at, updated_at)"
+                     " VALUES (?,?,?,?,?,?,?)",
+                     [(2, "plan.txt", "one\n***\n# two", "***", T, T + 9, T + 9), (None, "loose.md", "# hi", "", 0, T + 5, T + 5)])
+    conn.execute("INSERT INTO settings(key, value) VALUES ('show_library', ?)", ("true" if shown else "false",))
+    conn.commit()
+    conn.close()
+
+
+def test_library_files_become_notes(sandbox):
+    path = sandbox.db_file
+    shelf(path, shown=True)
+    Database(path).close()
+    rows = query(path, "SELECT n.*, f.name AS folder FROM notes n JOIN note_folders f ON f.id = n.folder_id ORDER BY n.id")
+    assert [(r["title"], r["body"], r["created_at"], r["folder"], r["plain"], r["archived"]) for r in rows] == [
+        ("work / plan.txt", "one\n***\n# two", T, "Library", 1, 0), ("loose.md", "# hi", T + 5, "Library", 1, 0)]
+    assert not query(path, "SELECT 1 FROM sqlite_master WHERE name LIKE 'library_%'")
+    assert len(list((sandbox.data / "backups").glob("*pre-3.17*.db"))) == 1
+    db = Database(path)                                     # and they are found by search
+    assert [g["total"] for g in db.search_all("plan") if g["kind"] == "note"] == [1]
+    db.close()
+    reopen_changes_nothing(path)
+
+
+def test_a_library_out_of_sight_stays_out_of_sight(sandbox):
+    shelf(sandbox.db_file, shown=False)
+    Database(sandbox.db_file).close()
+    assert [r["archived"] for r in query(sandbox.db_file, "SELECT archived FROM notes")] == [1, 1]
 
 
 # ── 2.5: scratch becomes notes ──────────────────────────────────────────────

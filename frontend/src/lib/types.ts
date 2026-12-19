@@ -107,9 +107,7 @@ export interface Bootstrap {
   version: string;
   releases: Release[];
   news: string[];
-  shelved: Record<string, any>;
   merged: Record<string, any>;
-  library: { folders: any[]; docs: any[] };
   settings: Settings;
   projects: Project[];
   project_groups?: ProjectGroup[];

@@ -47,11 +47,6 @@ export interface TabDef {
 export interface ViewDef {
   key: string;
   component: Component;
-  /** Drawn in the header in place of the place's name and tabs. */
-  header?: Component;
-  /** Drawn in the header's second row, where a place has its tabs - level
-   *  with the search box (the Library's "Split on" bar). */
-  bar?: Component;
   placeholder?: () => string;
   onSearch?: (q: string) => unknown;
   onKey?: (e: KeyboardEvent, typing: boolean) => boolean | void;
@@ -69,7 +64,7 @@ export interface KindDef {
   /** Open it where it lives. `item` carries at least `id` and `project_id`. */
   reveal: (item: any, q?: string) => unknown;
   /** Its own windowed place, when it has one; null keeps it in this window
-   *  (the Library belongs to no place). */
+   *  (a project's doc opens over whatever is on screen). */
   placeOf?: (item: any) => number | null;
 }
 
@@ -100,7 +95,7 @@ export interface SettingsPanelDef {
 }
 
 /** Pieces a screen adds to the shell's own regions. */
-export type SlotName = 'rail-library' | 'overlay';
+export type SlotName = 'overlay';
 
 export const tabs = new Map<string, TabDef>();
 export const views = new Map<string, ViewDef>();

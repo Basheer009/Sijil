@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
   tab_by_place: {}, place_overrides: {}, search_history: [],
 } as unknown as Settings;
 
-export type View = 'place' | 'library' | 'dashboard';
+export type View = 'place' | 'dashboard';
 
 /** What a Claude Code session wrote through SijilMCP (3.11). */
 export interface OutsideChange { kind: 'note' | 'todo' | 'sync'; action: 'added' | 'appended' | 'done' | 'reopened';
@@ -63,10 +63,10 @@ class App {
   tags = $state<{ id: number; name: string; use_count: number }[]>([]);
   claudeMemAvailable = $state(false);
   /** Handed out once by the bootstrap; the What's new sheet reads them. */
-  firstRun = $state<{ news: string[]; migrated: any; shelved: any; merged: any }>({ news: [], migrated: null, shelved: null, merged: null });
+  firstRun = $state<{ news: string[]; migrated: any; merged: any }>({ news: [], migrated: null, merged: null });
 
   /* What is on screen: a place - a project id, or 0 for General - and one of
-   * its tabs; or a view of its own (a Library file, the Dashboard). */
+   * its tabs; or a view of its own (the Dashboard). */
   view = $state<View>('place');
   pid = $state(0);
   tab = $state('responses');
@@ -207,13 +207,12 @@ class App {
         await this.go(start, this.settings.last_tab, false);
         // What's new and the v1 welcome belong to the main window; a project
         // window opened beside it has nothing to announce.
-        const shelved = data.shelved && Object.keys(data.shelved).length ? data.shelved : null;
         const migrated = data.migrated && Object.keys(data.migrated).length ? data.migrated : null;
-        this.firstRun = { news: data.news || [], migrated, shelved, merged: data.merged };
+        this.firstRun = { news: data.news || [], migrated, merged: data.merged };
         if (data.merged?.pages) {
           setTimeout(() => this.say(`Your ${data!.merged.pages} scratch item${data!.merged.pages === 1 ? ' is' : 's are'} in Notes now, in a folder called Scratch.`, 'sage'), 1200);
         }
-        if ((data.news?.length || migrated || shelved) && sheets.has('news')) this.openSheet('news');
+        if ((data.news?.length || migrated) && sheets.has('news')) this.openSheet('news');
       }
       if (!this.focused && URL_PARAMS.get('tab') === 'dashboard') await this.act('openDashboard');
       if (URL_PARAMS.get('open')) {
@@ -423,7 +422,7 @@ class App {
     this.rememberPlace();
   }
 
-  /** Into a view of its own - a Library file, the Dashboard. */
+  /** Into a view of its own - the Dashboard. */
   async setView(view: View) {
     if (view === this.view) return;
     await this.leave();
@@ -586,8 +585,7 @@ class App {
     try {
       const result = await POST('/api/capture', {
         to, text, response_id, note_id,
-        // The Library belongs to no place: what comes out of it lands in General.
-        project_id: project_id ?? (this.view === 'library' ? 0 : this.pid),
+        project_id: project_id ?? this.pid,
       });
       this.closeMenu();
       window.getSelection()?.removeAllRanges();

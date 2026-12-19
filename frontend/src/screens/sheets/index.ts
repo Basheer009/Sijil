@@ -23,4 +23,4 @@ app.provide('move', (item: any, kind: 'response' | 'note' | 'todo' = 'response')
 /** A project - or General - as a folder of files: the sheet says what goes
  *  in (3.9). The server writes them: the webview has no download manager,
  *  so it asks the window for a folder. */
-app.provide('exportHere', () => app.openSheet('export', { pid: app.view === 'library' ? 0 : app.pid }));
+app.provide('exportHere', () => app.openSheet('export', { pid: app.pid }));

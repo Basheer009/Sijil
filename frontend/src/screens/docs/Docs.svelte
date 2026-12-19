@@ -83,7 +83,7 @@
                 <button class="note-head doc-dir" class:is-kb={navAt === row.key} data-nav={row.key}
                         onclick={() => docs.toggleFold(row.fold)} oncontextmenu={e => rightClick(e, 'doc-dir', row)}
                         title={row.folded ? 'Unfold' : 'Fold'}>
-                  <Icon name="chevronRight" size={11} stroke={2.4} class="text-ink-4 lib-chev {row.folded ? '' : 'is-open'}" />
+                  <Icon name="chevronRight" size={11} stroke={2.4} class="text-ink-4 fold-chev {row.folded ? '' : 'is-open'}" />
                   <Icon name={row.folded ? 'folder' : 'folderOpen'} size={14} class="text-tone-amber" />
                   <span class="flex-1 truncate text-start mono-name">{row.name}</span>
                   <span class="rail-count">{row.count}</span>

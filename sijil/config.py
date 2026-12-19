@@ -120,8 +120,8 @@ COMMAND_HIDE_GROUPS: list[tuple[str, list[str]]] = [
 DEFAULTS: dict[str, Any] = {
     "theme": "dark",                  # dark | light
     "entry_font_size": 13,
-    # How wide the reading column grows - responses, notes, docs and memory,
-    # Library files - in pixels; 0 fills the window.
+    # How wide the reading column grows - responses, notes, docs and memory -
+    # in pixels; 0 fills the window.
     "read_width": 1100,
     "sidebar_width": 248,
     # Where the app reopens: a project id, 0 for General, and the tab.
@@ -140,10 +140,6 @@ DEFAULTS: dict[str, Any] = {
     "project_groups": False,
     # Project groups folded shut in the rail, by group id (3.8).
     "rail_groups_folded": [],
-    # The Library (imported text files, split into sections) in the rail.
-    # Off for a new notebook: it began as a home for one person's old notes.
-    # A notebook that already has files in it turns it on (legacy.library_on).
-    "show_library": False,
     # More ways to open Claude from a project's ⋯, each a line of arguments
     # after `claude` (`--model sonnet`, `--permission-mode plan`). A project
     # can keep its own (3.8).

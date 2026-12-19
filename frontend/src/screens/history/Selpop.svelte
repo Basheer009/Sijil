@@ -2,7 +2,7 @@
   Two things every rendered body shares, whichever screen drew it:
 
   - The selection popover. Select a passage of a response - or of a note, a
-    doc, a Library file - and it can become a note or a todo on the spot.
+    doc - and it can become a note or a todo on the spot.
     The source rides along, so the new item remembers where it came from:
     a holder says what it is with `data-response-id` or `data-note-id` (and
     `data-pid`, the place it belongs to); `data-copyout` marks text that can

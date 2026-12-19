@@ -1,6 +1,5 @@
 <!--
-  The header: a place (a project, or General) with its tabs - or a view's own
-  header (a Library file, with its separator) in the same row. One search box
+  The header: a place (a project, or General) with its tabs. One search box
   serves whatever is on screen.
 -->
 <script lang="ts">
@@ -12,7 +11,6 @@
   import Menu from '../ui/Menu.svelte';
   import MenuItem from '../ui/MenuItem.svelte';
 
-  const viewDef = $derived(app.view === 'place' ? null : views.get(app.view));
   const hits = $derived(app.searching ? app.screen?.hits?.() ?? null : null);
   const width = $derived(app.setting('read_width'));
   const color = $derived(app.pid ? (app.project?.color || 'tan') : 'sky');
@@ -174,8 +172,6 @@
           </button>
         </div>
       </div>
-    {:else if viewDef?.header}
-      <viewDef.header />
     {/if}
   </div>
 
@@ -191,8 +187,6 @@
           </button>
         {/each}
       </div>
-    {:else if viewDef?.bar}
-      <viewDef.bar />
     {/if}
     <div class="flex-1"></div>
     {#if app.screen?.widthControl}
