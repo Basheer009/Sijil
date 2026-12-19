@@ -66,11 +66,6 @@
   {#if !dash.all}
     <button class="btn btn-sm" onclick={() => app.go(Number(dash.place))}><Icon name="arrowRight" size={13} />Open it</button>
   {/if}
-  {#if app.settings.ai_enabled && app.has('aiDigest')}
-    <!-- Claude reads the day: what was asked, answered, written and done. -->
-    <button class="btn btn-sm" onclick={() => app.act('aiDigest', dash.all ? null : Number(dash.place) || null)}
-            title="A digest of the day's work, by your own Claude Code"><Icon name="sparkle" size={13} />What did I do?</button>
-  {/if}
 </div>
 
 <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">

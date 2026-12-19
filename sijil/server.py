@@ -622,20 +622,6 @@ def create_app(
         ask = asker("command", label)
         return ai_call(lambda: ai.describe_command(text, ask))
 
-    @app.post("/api/ai/commands")
-    def ai_commands(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        """The suggested commands, read by AI for what the user asks: "only
-        the ones about the build". Returns the picks and, when the request
-        names one, a group to put them in - nothing is added here."""
-        request = str(payload.get("request") or "").strip()
-        if not request:
-            raise HTTPException(400, "Say what to pick first.")
-        items = [i for i in payload.get("items") or [] if isinstance(i, dict) and i.get("key")]
-        if not items:
-            raise HTTPException(400, "There are no suggestions to read.")
-        ask = asker("commands", request[:80])
-        return ai_call(lambda: ai.pick_commands(request, items, [str(g) for g in payload.get("groups") or []], ask))
-
     @app.post("/api/ai/todos")
     def ai_todos(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         _, label, text = ai_source(payload)
@@ -659,46 +645,6 @@ def create_app(
         return {"answer": ai_call(lambda: ai.answer(question, text, kind, earlier, ask)),
                 "by": f"{ask.label} · {ask.model}"}
 
-    @app.post("/api/ai/related")
-    def ai_related(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        """Related things picked by the model: the index offers what it ranks
-        closest - without the shared-words cut - and the model keeps what is
-        really about the same thing, saying why (`why`)."""
-        _, label, text = ai_source(payload)
-        if not text:
-            raise HTTPException(400, "There is nothing to read.")
-        pool = db.related_pool(text[:20000], note_id=int(payload.get("note_id") or 0),
-                               response_id=int(payload.get("response_id") or 0))
-        out: dict[str, Any] = {"notes": [], "responses": [], "todos": [], "considered": len(pool)}
-        if not pool:
-            return out
-        keyed = {f"{row['kind'][0].upper()}{row['id']}": row for row in pool}
-        ask = asker("related", label)
-        picks = ai_call(lambda: ai.pick(text, [{"key": k, "line": r["line"]} for k, r in keyed.items()],
-                                        "notes (N), Claude answers (R) and todos (T)", ask))
-        for p in picks:
-            row = keyed[p["key"]]
-            out[{"note": "notes", "response": "responses", "todo": "todos"}[row["kind"]]].append({**row, "why": p["why"]})
-        return out
-
-    @app.post("/api/ai/link-todos")
-    def ai_link_todos(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        """The open todos a note or a response is about, for linking: the
-        place's own and General's, newest first, judged by the model."""
-        _, label, text = ai_source(payload)
-        if not text:
-            raise HTTPException(400, "There is nothing to read.")
-        owner = _owner(payload.get("project_id")) if payload.get("project_id") else None
-        rows = [t for t in db.todos(scope="all", include_done=False)
-                if (t["project_id"] or None) in (owner, None)][:150]
-        if not rows:
-            return {"items": [], "considered": 0}
-        keyed = {f"T{t['id']}": t for t in rows}
-        ask = asker("link", label)
-        picks = ai_call(lambda: ai.pick(text, [{"key": k, "line": " ".join(t["text"].split())[:200]}
-                                               for k, t in keyed.items()], "open todos (T)", ask, most=10))
-        return {"items": [{**keyed[p["key"]], "why": p["why"]} for p in picks], "considered": len(rows)}
-
     @app.get("/api/ai/log")
     def ai_log(limit: int = Query(100, ge=1, le=500), offset: int = 0) -> dict[str, Any]:
         return db.ai_log(limit, max(0, offset))
@@ -713,21 +659,6 @@ def create_app(
     @app.delete("/api/ai/log")
     def ai_log_clear() -> dict[str, Any]:
         return {"cleared": db.ai_log_clear()}
-
-    @app.post("/api/ai/digest")
-    def ai_digest(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-        """What happened since local midnight (or `days` back), every project
-        or one: prompts and the start of each answer, notes written, todos
-        opened and done - handed to Claude for a short digest."""
-        days = max(1, min(7, int(payload.get("days") or 1)))
-        since = range_cutoff("today") - (days - 1) * 86400
-        owner = _owner(payload.get("project_id")) if payload.get("project_id") else None
-        ask = asker("digest", f"digest: {days} day{'s' if days > 1 else ''}, "
-                              f"{db.project(owner)['name'] if owner and db.project(owner) else 'every project'}")
-        material = db.day_material(since, owner)
-        if not material.strip():
-            return {"text": "", "empty": True}
-        return {"text": ai_call(lambda: ai.digest(material, ask)), "empty": False}
 
     # ── capture: anything into a note or a todo ─────────────────────────────
     @app.post("/api/capture")

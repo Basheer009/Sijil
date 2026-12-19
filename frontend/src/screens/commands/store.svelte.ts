@@ -328,29 +328,6 @@ class Commands {
     } catch (error) { app.fail(error); }
   }
 
-  /* ── AI over the suggestions (3.5) ─────────────────────────────────────── */
-  /** Add the picked suggestions as commands, into a group by name (or
-   *  none) - one request each, then one reload. */
-  async addSuggestions(picked: Suggestion[], groupName: string) {
-    let added = 0;
-    for (const s of picked) {
-      try {
-        await POST('/api/commands', {
-          project_id: app.pid, kind: s.kind, title: s.title, description: s.description,
-          body: s.body, shell: s.shell, cwd: s.cwd,
-          ...(groupName.trim() ? { group_name: groupName.trim() } : {}),
-        });
-        added += 1;
-      } catch (error) { app.fail(error); break; }
-    }
-    const keys = new Set(picked.map(s => s.key));
-    this.suggestions = this.suggestions.filter(x => !keys.has(x.key));
-    await this.load();
-    app.refreshCounts();
-    if (added) app.say(`Added ${plural(added, 'command')}${groupName.trim() ? ` to ${groupName.trim()}` : ''}.`, 'sage');
-    return added;
-  }
-
   /* ── suggestions ───────────────────────────────────────────────────────── */
   /** Add a suggestion as a real command and open it to keep editing - the
    *  user confirms the title and folder before it is theirs. */

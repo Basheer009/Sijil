@@ -2,8 +2,7 @@
   The Commands tab: saved commands and files the user runs for this place,
   in groups the user names (3.5) - the ones in no group at the top. Below
   them, a foldable "Suggested"
-  section built from the project's own files, which AI can sort through
-  on request. The menus and the empty state live here with the list.
+  section built from the project's own files. The menus and the empty state live here with the list.
 -->
 <script lang="ts">
   import { app } from '$lib/app.svelte';
@@ -106,13 +105,6 @@
             <span>Suggested · {suggestions.length}</span>
             <span class="text-ink-4 font-normal">from this project's files</span>
           </button>
-          <span class="flex-1"></span>
-          {#if app.settings.ai_enabled}
-            <button class="btn btn-sm btn-ghost" onclick={() => app.openSheet('commands-ai')}
-                    title="Tell AI which of these to add, and into which group">
-              <Icon name="sparkle" size={13} />Ask AI to pick…
-            </button>
-          {/if}
         </div>
         {#if commands.suggestOpen}
           <div class="mt-2 flex flex-col gap-1.5">

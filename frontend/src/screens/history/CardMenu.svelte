@@ -25,8 +25,6 @@
     <div class="px-2 pt-1 pb-1 label mb-0!">Ask AI</div>
     <MenuItem icon="chat" label="Ask about this…" keep onclick={() => run(x => app.act('aiAsk', target(x)))} />
     <MenuItem icon="sparkle" label="Create todos from this…" keep onclick={() => run(x => app.act('aiTodos', target(x)))} />
-    <MenuItem icon="link" label="Link to related todos…" keep onclick={() => run(x => app.act('aiLinkTodos', target(x)))} />
-    <MenuItem icon="sparkle" label="Related, read by AI…" keep onclick={() => run(x => app.act('aiRelated', target(x)))} />
   {/if}
   <div class="menu-sep"></div>
   <MenuItem icon="tag" label="Tags…" keep onclick={() => run(x => app.openSheet('tagger', { response: x }))} />

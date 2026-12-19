@@ -614,7 +614,7 @@
           <Toggle key="show_related" />
         </Row>
         <Row key="ai_enabled" label="Ask AI, when I ask"
-             hint="Adds Ask about this (on a note, a response, a doc, a command or a todo), Create todos from this, Link to related todos, Related read by AI, Suggest a title, and What did I do? Each runs only when you choose it, and reads only the text it is given.">
+             hint="Adds Ask about this (on a note, a response, a doc, a command or a todo), Create todos from this, and Suggest a title. Each runs only when you choose it, and reads only the text it is given.">
           <Toggle key="ai_enabled" disabled={!aiAvailable} />
         </Row>
         <Row key="ai_provider" label="Who answers"

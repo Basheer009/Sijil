@@ -7,7 +7,6 @@ import { registerKind, registerSheet, registerTab } from '$lib/registry';
 import { app } from '$lib/app.svelte';
 import Commands from './Commands.svelte';
 import CommandForm from './CommandForm.svelte';
-import AiPick from './AiPick.svelte';
 import { commands, type Command, type Shell } from './store.svelte';
 
 registerTab({
@@ -26,7 +25,6 @@ registerTab({
 registerKind({ kind: 'command', reveal: item => commands.reveal(item) });
 
 registerSheet({ kind: 'command-edit', component: CommandForm });
-registerSheet({ kind: 'commands-ai', component: AiPick });
 
 // `over` prefills the form.
 app.provide('newCommand', (over: Partial<Command> = {}) => commands.newCommand(over));

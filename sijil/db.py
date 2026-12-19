@@ -172,7 +172,7 @@ CREATE INDEX IF NOT EXISTS idx_todo_links_target ON todo_links(kind, target_id);
 CREATE TABLE IF NOT EXISTS ai_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     at          REAL NOT NULL,
-    task        TEXT NOT NULL DEFAULT '',     -- title | todos | digest | ask | related | link
+    task        TEXT NOT NULL DEFAULT '',     -- title | command | todos | ask (to 3.16: digest, related, link, commands)
     target      TEXT NOT NULL DEFAULT '',     -- what it was about, in words
     provider    TEXT NOT NULL DEFAULT '',     -- claude | ollama
     model       TEXT NOT NULL DEFAULT '',
@@ -1753,42 +1753,6 @@ class Database:
             [*(f"%{t}%" for t in terms), pool]), "_x")
         return {"terms": terms, "notes": notes, "responses": responses, "todos": todos}
 
-    def related_pool(self, text: str, *, note_id: int = 0, response_id: int = 0,
-                     limit: int = 14) -> list[dict[str, Any]]:
-        """Candidates for a model to judge: what the index ranks closest to
-        `text`, without `related`'s shared-words cut - the model is the cut.
-        Each row has `kind`, `id`, and a `line` to show it."""
-        terms = key_terms(text)
-        if not terms:
-            return []
-        match = " OR ".join('"' + t.replace('"', '') + '"' for t in terms)
-
-        def flat(value: str) -> str:
-            return " ".join(value.split())[:220]
-        out: list[dict[str, Any]] = []
-        for r in self._all("""
-                SELECT n.id, n.project_id, n.title, substr(n.body, 1, 240) AS body, p.name AS project_name
-                FROM note_fts x JOIN notes n ON n.id = x.rowid LEFT JOIN projects p ON p.id = n.project_id
-                WHERE note_fts MATCH ? AND n.id != ? AND n.archived = 0
-                ORDER BY bm25(note_fts) LIMIT ?""", (match, int(note_id), limit)):
-            out.append({**r, "kind": "note", "line": flat(f"{r['title'] or ''} - {r['body'] or ''}")})
-        for r in self._all("""
-                SELECT r.id, r.project_id, substr(r.prompt, 1, 240) AS prompt, substr(r.body, 1, 240) AS body,
-                       r.occurred_at, p.name AS project_name
-                FROM response_fts x JOIN responses r ON r.id = x.rowid LEFT JOIN projects p ON p.id = r.project_id
-                WHERE response_fts MATCH ? AND r.id != ?
-                ORDER BY bm25(response_fts) LIMIT ?""", (match, int(response_id), limit)):
-            out.append({**r, "kind": "response",
-                        "line": flat(f"asked: {r['prompt'] or ''} | answered: {r['body'] or ''}")})
-        likes = " OR ".join("t.text LIKE ?" for _ in terms)
-        for r in self._all(f"""
-                SELECT t.id, t.project_id, t.text, t.done, p.name AS project_name
-                FROM todos t LEFT JOIN projects p ON p.id = t.project_id
-                WHERE t.done = 0 AND ({likes}) ORDER BY t.id DESC LIMIT ?""",
-                [*(f"%{t}%" for t in terms), limit]):
-            out.append({**r, "kind": "todo", "line": flat(r["text"])})
-        return out
-
     # ── the AI log ──────────────────────────────────────────────────────────
     AI_LOG_KEEP = 300
 
@@ -1869,40 +1833,6 @@ class Database:
 
     def claude_change(self, change_id: int) -> Optional[dict[str, Any]]:
         return self._one("SELECT * FROM claude_changes WHERE id = ?", (change_id,))
-
-    def day_material(self, since: float, project_id: Optional[int] = None) -> str:
-        """A day's work as plain text, for the digest: per project, each
-        prompt with the head of Claude's answer, the notes written, the todos
-        opened and done. Heads only - a day can hold megabytes of answers."""
-        def owner(alias: str) -> tuple[str, list[Any]]:
-            if project_id is None:
-                return "1=1", []
-            return self._owner(project_id, alias)
-        places: dict[str, list[str]] = {}
-
-        def add(name: Optional[str], line: str) -> None:
-            places.setdefault(name or "General", []).append(line)
-
-        where, args = owner("r")
-        for r in self._all(f"""
-                SELECT p.name, substr(r.prompt, 1, 400) AS prompt, substr(r.body, 1, 400) AS body
-                FROM responses r LEFT JOIN projects p ON p.id = r.project_id
-                WHERE r.occurred_at >= ? AND {where} ORDER BY r.occurred_at""", [since, *args]):
-            add(r["name"], f"- asked: {first_line(r['prompt'] or '', 300)}\n  answered: {first_line(r['body'] or '', 300)}")
-        where, args = owner("n")
-        for n in self._all(f"""
-                SELECT p.name, n.title, substr(n.body, 1, 400) AS body
-                FROM notes n LEFT JOIN projects p ON p.id = n.project_id
-                WHERE n.updated_at >= ? AND {where}""", [since, *args]):
-            add(n["name"], f"- note: {n['title'] or first_line(n['body'] or '', 120)}")
-        where, args = owner("t")
-        for t in self._all(f"""
-                SELECT p.name, t.text, t.done, t.done_at, t.created_at
-                FROM todos t LEFT JOIN projects p ON p.id = t.project_id
-                WHERE (t.created_at >= ? OR t.done_at >= ?) AND {where}""", [since, since, *args]):
-            state = "done" if t["done"] and t["done_at"] >= since else "open"
-            add(t["name"], f"- todo ({state}): {first_line(t['text'], 160)}")
-        return "\n\n".join(f"# {name}\n" + "\n".join(lines) for name, lines in places.items())
 
     # ── note folders ────────────────────────────────────────────────────────
     def folders(self, project_id: Optional[int]) -> list[dict[str, Any]]:

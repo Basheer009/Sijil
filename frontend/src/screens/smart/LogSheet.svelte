@@ -16,7 +16,9 @@
   interface Entry extends Head { instruction: string; sent: string; answer: string }
 
   const TASKS: Record<string, string> = {
-    title: 'A title', todos: 'Todos in it', digest: 'What did I do?', ask: 'A question', related: 'Related', link: 'Todos to link',
+    title: 'A title', command: 'A command', todos: 'Todos in it', ask: 'A question',
+    // No longer asked (3.17), and still in an older log.
+    digest: 'What did I do?', related: 'Related', link: 'Todos to link', commands: 'Commands to add',
   };
 
   let items = $state<Head[]>([]);
@@ -74,7 +76,7 @@
         <div class="empty py-12!">
           <div class="badge w-11! h-11!"><Icon name="sparkle" size={20} /></div>
           <div class="text-[13px] font-semibold text-ink-1">Nothing asked yet</div>
-          <div class="text-[12px] leading-relaxed px-3">Every question, title, todo list and digest asked of a model shows up here, with what was sent and what came back.</div>
+          <div class="text-[12px] leading-relaxed px-3">Every question, title and todo list asked of a model shows up here, with what was sent and what came back.</div>
         </div>
       {/if}
     </div>

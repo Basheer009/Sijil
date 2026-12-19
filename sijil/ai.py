@@ -235,15 +235,6 @@ def todos_in(text: str, ask: Asker) -> list[str]:
     return _strings(_json(answer))[:10]
 
 
-def digest(material: str, ask: Asker) -> str:
-    return ask(
-        "The text the user sends is a day's work in a notebook: the prompts a person gave Claude "
-        "Code in each project, the start of what Claude answered, and the notes and todos they "
-        "wrote. Write a short markdown digest of that day: a heading per project that saw work, "
-        "under it two to five bullets of what was done or decided, and a final '## Still open' "
-        "list of loose ends. Plain and specific; no preamble.", material)
-
-
 # What each kind of text is, said to the model before the question.
 KINDS = {
     "note": "a note the user wrote",
@@ -267,65 +258,3 @@ def answer(question: str, text: str, kind: str, earlier: list[dict[str, str]], a
         "from the text alone - say so plainly when the text does not tell. Write in the "
         "language the question asks for (else the question's own), in plain markdown, "
         "without preamble.\n\nTHE QUESTION: " + question, material)
-
-
-def pick(text: str, candidates: list[dict[str, Any]], want: str, ask: Asker, most: int = 8) -> list[dict[str, str]]:
-    """Which of `candidates` (each `{key, line}`) are really about the same
-    thing as `text`, and why - for related things and todos to link."""
-    if not candidates:
-        return []
-    listing = "\n".join(f"{c['key']}: {c['line']}" for c in candidates)
-    answer_ = ask(
-        f"The user sends a text, then a list of {want}, one per line, each with a key such as "
-        f"N12. Pick the ones that are really about the same work or subject as the text - not "
-        f"ones that merely share a common word. Most of the list is not: expect to pick a few, often none. At most {most}, best first. Answer with JSON "
-        'only, in this shape: {"picks": [{"key": "N12", "why": "a few words on what they share"}]}'
-        " - an empty list when none is.",
-        f"THE TEXT:\n\n{text[:20_000]}\n\n---\nTHE {want.upper()}:\n\n{listing}", json_out=True)
-    data = _json(answer_)
-    if isinstance(data, dict):
-        data = next((v for v in data.values() if isinstance(v, list)), [])
-    keys = {c["key"] for c in candidates}
-    out, seen = [], set()
-    for x in data if isinstance(data, list) else []:
-        key = str(x.get("key") if isinstance(x, dict) else x).strip().upper()
-        if key in keys and key not in seen:
-            seen.add(key)
-            out.append({"key": key, "why": str(x.get("why") or "").strip() if isinstance(x, dict) else ""})
-    return out[:most]
-
-
-def pick_commands(request: str, items: list[dict[str, Any]], groups: list[str],
-                  ask: Asker) -> dict[str, Any]:
-    """Which of a project's suggested commands (each `{key, title, body}`)
-    the user's request asks for - "only the ones about the build", "the ones
-    that talk to the server" - and the group to file them in, when the
-    request names or implies one. Keys it was not sent are dropped."""
-    listing = "\n".join(
-        f"{i['key']}: {i.get('title') or ''} | {str(i.get('body') or '')[:300]}"
-        + (f" | {i['description']}" if i.get("description") else "")
-        for i in items)
-    known = f" The groups that exist already: {', '.join(groups)} - reuse one when it fits." if groups else ""
-    answer_ = ask(
-        "The user keeps a list of commands for a software project. They send a request, then "
-        "commands suggested from the project's files, one per line: a key such as S3, a title, "
-        "the command line, maybe a description. Pick the commands the request asks for - only "
-        "those - and say in a few words why each fits. If the request names a group or category "
-        "to put them in, or clearly implies one, give its name (short, title case, like 'Build' "
-        f"or 'Tests'); else an empty string.{known} Answer with JSON only, in this shape: "
-        '{"group": "...", "picks": [{"key": "S3", "why": "..."}]} - an empty list when none fits.',
-        f"THE REQUEST: {request}\n\n---\nTHE COMMANDS:\n\n{listing}", json_out=True)
-    data = _json(answer_)
-    group = ""
-    if isinstance(data, dict):
-        group = " ".join(str(data.get("group") or "").split())[:80]
-        data = data.get("picks") if isinstance(data.get("picks"), list) else next(
-            (v for v in data.values() if isinstance(v, list)), [])
-    keys = {str(i["key"]).upper(): str(i["key"]) for i in items}
-    picks, seen = [], set()
-    for x in data if isinstance(data, list) else []:
-        key = str(x.get("key") if isinstance(x, dict) else x).strip().upper()
-        if key in keys and key not in seen:
-            seen.add(key)
-            picks.append({"key": keys[key], "why": str(x.get("why") or "").strip() if isinstance(x, dict) else ""})
-    return {"picks": picks, "group": group}

@@ -85,8 +85,6 @@
       <MenuItem icon="chat" label="Ask about this…" onclick={() => ai('aiAsk', n)} />
       {#if !n.title}<MenuItem icon="sparkle" label="Suggest a title" onclick={() => noteUI.suggestTitle()} />{/if}
       <MenuItem icon="sparkle" label="Create todos from this…" onclick={() => ai('aiTodos', n)} />
-      <MenuItem icon="link" label="Link to related todos…" onclick={() => ai('aiLinkTodos', n)} />
-      <MenuItem icon="sparkle" label="Related, read by AI…" onclick={() => ai('aiRelated', n)} />
     {/if}
     {#if off('archive')}<MenuItem icon="archive" label={n.archived ? 'Restore from archive' : 'Archive'} onclick={() => notes.archive()} />{/if}
     {#if off('delete')}
@@ -190,10 +188,6 @@
           {#if x.project_id !== notes.current?.project_id}<span class="menu-key">{x.project_name || 'General'}</span>{/if}
         </MenuItem>
       {/each}
-    {/if}
-    {#if r && app.settings.ai_enabled && notes.current}
-      <div class="menu-sep"></div>
-      <MenuItem icon="sparkle" label="Ask AI to read for better matches…" onclick={() => ai('aiRelated', notes.current!)} />
     {/if}
   </Menu>
 {/if}

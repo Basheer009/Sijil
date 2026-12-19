@@ -62,7 +62,6 @@
       ...(app.focused ? [] : offered('openDashboard', { label: 'Dashboard - every project', hint: 'Ctrl+D', icon: 'dashboard', run: () => app.act('openDashboard', 'all') })),
       ...offered('pasteImage', { label: 'Add the image on the clipboard to Media', icon: 'image', run: () => app.act('pasteImage') }),
       ...offered('addImageFiles', { label: 'Add images to Media…', icon: 'image', run: () => app.act('addImageFiles') }),
-      ...(app.settings.ai_enabled ? offered('aiDigest', { label: 'What did I do today?', hint: 'AI', icon: 'sparkle', run: () => app.act('aiDigest') }) : []),
       ...offered('aiLog', { label: 'AI log - what was sent, what came back', icon: 'history', run: () => app.act('aiLog') }),
       ...offered('mcpLog', { label: 'MCP log - what Claude sessions asked of Sijil', icon: 'claude', run: () => app.act('mcpLog') }),
       { label: 'Sync from Claude', hint: 'R', icon: 'refresh', run: () => app.refreshHere() },

@@ -52,7 +52,7 @@
       const made = await app.act('uploadImages', [image], { pid: note?.project_id || 0 });
       const m = Array.isArray(made) ? made[0] : null;
       if (!m || notes.current?.id !== note?.id) return;
-      editor?.replaceSelection(`![${m.title || 'image'}](media:${m.id})`);
+      editor?.replaceSelection(`![image](media:${m.id})`);
       if (notes.current?.plain) await notes.setFormat(true);
       else app.say('Image added to Media and shown here.', 'sage');
       notes.mode = 'edit';
