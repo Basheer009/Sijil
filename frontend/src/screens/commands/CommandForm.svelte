@@ -111,9 +111,9 @@
       <label class="label" for="cmd-group">Group</label>
       <div class="flex gap-2">
         <select id="cmd-group" class="field w-auto! min-w-[200px]" bind:value={groupPick}>
-          <option value="">No group - at the top{commands.tabs.length ? ` of ${commands.tabName(d.tab_id)}` : ''}</option>
+          <option value="">No group - at the top</option>
           {#each commands.groups as g (g.id)}
-            <option value={String(g.id)}>{g.name}{commands.tabs.length ? ` · ${commands.tabName(commands.groupTab(g))}` : ''}</option>
+            <option value={String(g.id)}>{g.name}</option>
           {/each}
           <option value="new">A new group…</option>
         </select>

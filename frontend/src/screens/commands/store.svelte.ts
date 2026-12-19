@@ -30,8 +30,6 @@ export interface Command {
   last_run_at: number;
   /** Its group, or null: at the top, under no heading (3.5). */
   group_id: number | null;
-  /** Its tab, or null: Main (3.6). In a group, its group's tab. */
-  tab_id: number | null;
   /** Filled by the server for the list. */
   run_in: string;
   path: string;
@@ -51,14 +49,7 @@ export interface Suggestion {
   source: { path: string; line: number; label: string };
 }
 
-export interface CommandGroup { id: number; project_id: number | null; tab_id: number | null; name: string; sort_order: number }
-
-/** A tab of the Commands tab (3.6): groups and commands under a name the
- *  user gave. Main - no tab - is every place's first and has no row. */
-export interface CommandTab { id: number; project_id: number | null; name: string; sort_order: number }
-
-/** Main's name: the commands in no tab of their own. */
-export const MAIN_TAB = 'Main';
+export interface CommandGroup { id: number; project_id: number | null; name: string; sort_order: number }
 
 /** A group as the tab draws it; `group` null is the commands in none. */
 export interface Shelf { group: CommandGroup | null; items: Command[] }
@@ -80,11 +71,6 @@ class Commands {
   /** Groups folded away, for the session - by id. */
   folded = new SvelteSet<number>();
 
-  /** The place's tabs (3.6), and the one on screen - null is Main. The one
-   *  on screen is remembered per place (`command_tab`). */
-  tabs = $state<CommandTab[]>([]);
-  tab = $state<number | null>(null);
-
   suggestions = $state<Suggestion[]>([]);
   suggestLoaded = $state(false);
   suggestOpen = $state(false);
@@ -96,36 +82,12 @@ class Commands {
     return this.items.filter(c => matchesQuery([c.title, c.description, c.body, c.run_in], q));
   }
 
-  /** The tab a command is in: its group's, else its own (3.6). */
-  tabOf(c: Command): number | null {
-    const g = c.group_id ? this.groups.find(x => x.id === c.group_id) : null;
-    const id = g ? g.tab_id : c.tab_id;
-    return id && this.tabs.some(t => t.id === id) ? id : null;
-  }
-
-  groupTab(g: CommandGroup): number | null {
-    return g.tab_id && this.tabs.some(t => t.id === g.tab_id) ? g.tab_id : null;
-  }
-
-  tabName(id: number | null) { return (id && this.tabs.find(t => t.id === id)?.name) || MAIN_TAB; }
-
-  /** Each tab's badge: its commands - the ones matching while filtering. */
-  get tabCounts(): Map<number | null, number> {
-    const out = new Map<number | null, number>([[null, 0], ...this.tabs.map(t => [t.id, 0] as [number, number])]);
-    for (const c of this.shown) {
-      const t = this.tabOf(c);
-      out.set(t, (out.get(t) || 0) + 1);
-    }
-    return out;
-  }
-
-  /** The commands in none first, then each group in its order - of the tab
-   *  on screen. A group with nothing matching the filter drops out while
-   *  filtering. */
+  /** The commands in none first, then each group in its order. A group with
+   *  nothing matching the filter drops out while filtering. */
   get shelves(): Shelf[] {
-    const shown = this.shown.filter(c => this.tabOf(c) === this.tab);
+    const shown = this.shown;
     const out: Shelf[] = [{ group: null, items: shown.filter(c => !c.group_id || !this.groups.some(g => g.id === c.group_id)) }];
-    for (const g of this.groups.filter(x => this.groupTab(x) === this.tab)) {
+    for (const g of this.groups) {
       const items = shown.filter(c => c.group_id === g.id);
       if (items.length || !app.q.trim()) out.push({ group: g, items });
     }
@@ -137,8 +99,6 @@ class Commands {
   reset() {
     this.items = [];
     this.groups = [];
-    this.tabs = [];
-    this.tab = null;
     this.folded.clear();
     this.suggestions = [];
     this.suggestLoaded = false;
@@ -153,9 +113,6 @@ class Commands {
       if (mine !== this.seq) return;
       this.items = data.items;
       this.groups = data.groups || [];
-      this.tabs = data.tabs || [];
-      const kept = Number((app.settings.command_tab || {})[String(app.pid)]) || null;
-      this.tab = kept && this.tabs.some(t => t.id === kept) ? kept : null;
       this.defaultCwd = data.default_cwd;
       this.hasFolder = data.has_folder;
       // Suggestions are a project's only, and a quiet background read: a
@@ -186,7 +143,7 @@ class Commands {
     return {
       id: 0, project_id: app.pid || null, kind: 'command', title: '', description: '',
       body: '', cwd: '', shell: 'powershell', sort_order: 0, last_run_at: 0, group_id: null,
-      tab_id: this.tab, run_in: this.defaultCwd, path: '', line: '', line_in: '', problem: '', ...over,
+      run_in: this.defaultCwd, path: '', line: '', line_in: '', problem: '', ...over,
     };
   }
 
@@ -221,10 +178,8 @@ class Commands {
     const fields = {
       kind: draft.kind, title: draft.title, description: draft.description,
       body: draft.body, cwd: draft.cwd, shell: draft.shell,
-      // A new group's name makes it, in the command's tab; else the one
-      // chosen (its tab with it), or none - at the top of its tab.
-      ...(groupName.trim() ? { group_name: groupName.trim(), tab_id: draft.tab_id || null }
-        : draft.group_id ? { group_id: draft.group_id } : { group_id: null, tab_id: draft.tab_id || null }),
+      // A new group's name makes it; else the one chosen, or none.
+      ...(groupName.trim() ? { group_name: groupName.trim() } : { group_id: draft.group_id || null }),
     };
     try {
       const saved = draft.id
@@ -263,7 +218,6 @@ class Commands {
     const saved = await this.save(this.blank({
       kind: c.kind, title: c.title, description: c.description, body: c.body, cwd: c.cwd, shell: c.shell,
       group_id: this.groups.some(g => g.id === c.group_id) ? c.group_id : null,
-      tab_id: this.tabs.some(t => t.id === c.tab_id) ? c.tab_id : null,
     }));
     if (saved) app.say('Command restored.', 'sage');
   }
@@ -274,16 +228,12 @@ class Commands {
     try { await POST('/api/commands/reorder', { ids }); } catch (error) { app.fail(error); this.load(); }
   }
 
-  /** A command dropped on another: it takes that one's place, and its
-   *  group - or, in none, its tab. */
+  /** A command dropped on another: it takes that one's place, and its group. */
   async moveTo(id: number, target: Command) {
     const c = this.items.find(x => x.id === id);
     if (!c || c.id === target.id) return;
-    if (target.group_id && (c.group_id || null) !== target.group_id) {
-      if (!(await this.setGroup(c, target.group_id, true))) return;
-    } else if (!target.group_id && (c.group_id || this.tabOf(c) !== this.tabOf(target))) {
-      if (!(await this.setTab(c, this.tabOf(target), true))) return;
-    }
+    if ((c.group_id || null) !== (target.group_id || null)
+        && !(await this.setGroup(c, target.group_id || null, true))) return;
     const ids = this.items.map(x => x.id).filter(x => x !== id);
     ids.splice(ids.indexOf(target.id), 0, id);
     this.reorder(ids);
@@ -309,7 +259,7 @@ class Commands {
     const name = prompt('A name for the group - Build, Tests, the server…')?.trim();
     if (!name) return null;
     try {
-      const g = await POST<CommandGroup>('/api/command-groups', { project_id: app.pid, name, tab_id: this.tab });
+      const g = await POST<CommandGroup>('/api/command-groups', { project_id: app.pid, name });
       this.groups = [...this.groups, g];
       return g;
     } catch (error) { app.fail(error); return null; }
@@ -350,91 +300,6 @@ class Commands {
     try { await POST('/api/command-groups/reorder', { ids }); } catch (error) { app.fail(error); }
   }
 
-  /* ── tabs (3.6) ────────────────────────────────────────────────────────── */
-  /** Show a tab, and remember it for the place. */
-  selectTab(id: number | null) {
-    if (this.tab === id) return;
-    this.tab = id;
-    const all = { ...(app.settings.command_tab || {}) };
-    if (id) all[String(app.pid)] = id; else delete all[String(app.pid)];
-    app.setSetting('command_tab', all);
-  }
-
-  async newTab(): Promise<CommandTab | null> {
-    const name = prompt('A name for the tab - Deploy, Database, the phone app…')?.trim();
-    if (!name) return null;
-    try {
-      const t = await POST<CommandTab>('/api/command-tabs', { project_id: app.pid, name });
-      this.tabs = [...this.tabs, t];
-      this.selectTab(t.id);
-      return t;
-    } catch (error) { app.fail(error); return null; }
-  }
-
-  async renameTab(t: CommandTab) {
-    const name = prompt('Rename the tab', t.name)?.trim();
-    if (!name || name === t.name) return;
-    try {
-      const saved = await PATCH<CommandTab>(`/api/command-tabs/${t.id}`, { name });
-      this.tabs = this.tabs.map(x => (x.id === t.id ? saved : x));
-    } catch (error) { app.fail(error); }
-  }
-
-  /** A tab goes; its groups and commands go to Main. */
-  async deleteTab(t: CommandTab) {
-    try {
-      await DELETE(`/api/command-tabs/${t.id}`);
-      this.tabs = this.tabs.filter(x => x.id !== t.id);
-      this.groups = this.groups.map(g => (g.tab_id === t.id ? { ...g, tab_id: null } : g));
-      this.items = this.items.map(c => (c.tab_id === t.id ? { ...c, tab_id: null } : c));
-      if (this.tab === t.id) this.selectTab(null);
-      app.say(`Deleted the tab "${t.name}"; what was in it is in ${MAIN_TAB}.`, 'rose');
-    } catch (error) { app.fail(error); }
-  }
-
-  async moveTab(t: CommandTab, by: number) {
-    const ids = this.tabs.map(x => x.id);
-    const at = ids.indexOf(t.id);
-    const to = at + by;
-    if (at < 0 || to < 0 || to >= ids.length) return;
-    ids.splice(at, 1);
-    ids.splice(to, 0, t.id);
-    const order = new Map(ids.map((id, i) => [id, i]));
-    this.tabs = [...this.tabs].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    try { await POST('/api/command-tabs/reorder', { ids }); } catch (error) { app.fail(error); }
-  }
-
-  /** A command to a tab: out of its group, at the top of that tab. */
-  async setTab(c: Command, tabId: number | null, quiet = false): Promise<boolean> {
-    try {
-      const saved = await PATCH<Command>(`/api/commands/${c.id}`, { tab_id: tabId });
-      this.replace(saved);
-      if (!quiet) app.say(`Moved to ${this.tabName(tabId)}.`, 'sage', () => this.selectTab(tabId), 'Show');
-      return true;
-    } catch (error) { app.fail(error); return false; }
-  }
-
-  /** A group to a tab, with every command in it. */
-  async setGroupTab(g: CommandGroup, tabId: number | null) {
-    try {
-      const saved = await PATCH<CommandGroup>(`/api/command-groups/${g.id}`, { tab_id: tabId });
-      this.groups = this.groups.map(x => (x.id === g.id ? saved : x));
-      this.items = this.items.map(c => (c.group_id === g.id ? { ...c, tab_id: tabId } : c));
-      app.say(`Moved "${g.name}" to ${this.tabName(tabId)}.`, 'sage', () => this.selectTab(tabId), 'Show');
-    } catch (error) { app.fail(error); }
-  }
-
-  /** Into a new tab, named now. */
-  async toNewTab(what: { c?: Command; g?: CommandGroup }) {
-    const keep = this.tab;
-    const t = await this.newTab();
-    if (!t) return;
-    this.tab = keep;
-    if (what.c) await this.setTab(what.c, t.id, true);
-    if (what.g) await this.setGroupTab(what.g, t.id);
-    this.selectTab(t.id);
-  }
-
   toggleFold(g: CommandGroup) {
     if (this.folded.has(g.id)) this.folded.delete(g.id); else this.folded.add(g.id);
   }
@@ -472,7 +337,7 @@ class Commands {
       try {
         await POST('/api/commands', {
           project_id: app.pid, kind: s.kind, title: s.title, description: s.description,
-          body: s.body, shell: s.shell, cwd: s.cwd, tab_id: this.tab,
+          body: s.body, shell: s.shell, cwd: s.cwd,
           ...(groupName.trim() ? { group_name: groupName.trim() } : {}),
         });
         added += 1;
@@ -516,12 +381,7 @@ class Commands {
 
   reveal(item: { id: number; project_id?: number | null; group_id?: number | null }) {
     if (item.group_id) this.folded.delete(item.group_id);
-    return app.go(item.project_id || 0, 'commands').then(() => {
-      // Its tab first (3.6): the row is not drawn in another.
-      const c = this.items.find(x => x.id === item.id);
-      if (c && this.tabOf(c) !== this.tab) this.selectTab(this.tabOf(c));
-      return app.flash(`command-${item.id}`);
-    });
+    return app.go(item.project_id || 0, 'commands').then(() => app.flash(`command-${item.id}`));
   }
 
   get summary() { return plural(this.items.length, 'command'); }

@@ -1028,7 +1028,6 @@ def create_app(
         default = command_folder(owner)
         return {"items": [command_out(r, default) for r in db.commands(owner)],
                 "groups": db.command_groups(owner),
-                "tabs": db.command_tabs(owner),
                 "default_cwd": default,
                 # The default is home only because the project has no folder.
                 "has_folder": bool(owner and place_cwds(owner))}
@@ -1070,19 +1069,14 @@ def create_app(
     @app.post("/api/command-groups")
     def create_command_group(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         try:
-            return db.create_command_group(_owner(payload.get("project_id")), str(payload.get("name") or ""),
-                                           payload.get("tab_id"))
+            return db.create_command_group(_owner(payload.get("project_id")), str(payload.get("name") or ""))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
     @app.patch("/api/command-groups/{group_id}")
     def patch_command_group(group_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        """Rename (`name`), or move to a tab with everything in it
-        (`tab_id`, null for Main)."""
         try:
-            row = db.update_command_group(
-                group_id, str(payload["name"] or "") if "name" in payload else None,
-                payload.get("tab_id") if "tab_id" in payload else ...)
+            row = db.rename_command_group(group_id, str(payload.get("name") or ""))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         if not row:
@@ -1092,34 +1086,6 @@ def create_app(
     @app.delete("/api/command-groups/{group_id}")
     def delete_command_group(group_id: int, with_commands: bool = False) -> dict[str, Any]:
         return {"deleted": db.delete_command_group(group_id, with_commands)}
-
-    # A place's tabs of commands (3.6). Main - no tab - is every place's own.
-    @app.post("/api/command-tabs")
-    def create_command_tab(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        try:
-            return db.create_command_tab(_owner(payload.get("project_id")), str(payload.get("name") or ""))
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-
-    @app.patch("/api/command-tabs/{tab_id}")
-    def patch_command_tab(tab_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        try:
-            row = db.rename_command_tab(tab_id, str(payload.get("name") or ""))
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        if not row:
-            raise HTTPException(404, "That tab is gone.")
-        return row
-
-    @app.delete("/api/command-tabs/{tab_id}")
-    def delete_command_tab(tab_id: int) -> dict[str, Any]:
-        db.delete_command_tab(tab_id)
-        return {"ok": True}
-
-    @app.post("/api/command-tabs/reorder")
-    def reorder_command_tabs(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        db.reorder_command_tabs([int(i) for i in payload.get("ids", [])])
-        return {"ok": True}
 
     @app.post("/api/command-groups/reorder")
     def reorder_command_groups(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:

@@ -220,9 +220,8 @@ CREATE TABLE IF NOT EXISTS claude_changes (
     by_sijil    INTEGER NOT NULL DEFAULT 0
 );
 
--- A place's tabs of commands (3.6), named by the user, each holding groups
--- and commands in none. `tab_id` NULL is the first tab, Main, which every
--- place has and nobody made.
+-- Tabs inside Commands (3.6 to 3.16): groups do the job since 3.17. Empty,
+-- and kept for the `tab_id` columns that point at it.
 CREATE TABLE IF NOT EXISTS command_tabs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id  INTEGER REFERENCES projects(id) ON DELETE CASCADE,
@@ -233,7 +232,7 @@ CREATE TABLE IF NOT EXISTS command_tabs (
 
 -- A place's groups of commands (3.5): Build, Tests, the server - named by
 -- the user, or "From sessions" for the ones kept from History. A command in
--- none sits at the top of its tab, under no heading.
+-- none sits at the top, under no heading.
 CREATE TABLE IF NOT EXISTS command_groups (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id  INTEGER REFERENCES projects(id) ON DELETE CASCADE,
@@ -250,8 +249,6 @@ CREATE TABLE IF NOT EXISTS commands (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id  INTEGER REFERENCES projects(id) ON DELETE CASCADE,
     group_id    INTEGER REFERENCES command_groups(id) ON DELETE SET NULL,
-    -- Its tab (3.6). A command in a group is in its group's tab: kept the
-    -- same whenever either moves.
     tab_id      INTEGER REFERENCES command_tabs(id) ON DELETE SET NULL,
     kind        TEXT NOT NULL DEFAULT 'command',   -- command | file
     title       TEXT NOT NULL DEFAULT '',
@@ -801,7 +798,9 @@ class Database:
         """What 3.17 took away, and where the things kept in it went. A
         notebook with none of it is left alone; one with any is copied first."""
         todo = [step for needed, step in (
-            (legacy.has_library, legacy.library_to_notes),) if needed(self._conn)]
+            (legacy.has_library, legacy.library_to_notes),
+            (legacy.has_command_tabs, legacy.command_tabs_to_groups),
+        ) if needed(self._conn)]
         if todo:
             self._snapshot("pre-3.17")
             for step in todo:
@@ -2308,37 +2307,13 @@ class Database:
             out[key] = value.strip() if key in ("body", "description", "cwd") else " ".join(value.split())
         return out
 
-    def _tab_of(self, project_id: Optional[int], tab_id: Any) -> Optional[int]:
-        """A tab of this place, by id - or None, Main."""
-        if not tab_id:
-            return None
-        row = self._one("SELECT project_id FROM command_tabs WHERE id = ?", (int(tab_id),))
-        if not row or (row["project_id"] or None) != (int(project_id) if project_id else None):
-            raise ValueError("That tab is not in this place.")
-        return int(tab_id)
-
-    def _place_of_command(self, project_id: Optional[int], fields: dict[str, Any]) -> dict[str, Any]:
-        """`group_id` and `tab_id` together, from what was asked: into a
-        group is into its tab; into a tab alone is out of any group, at
-        the top of that tab."""
-        if "group_id" in fields or "group_name" in fields:
-            gid = self._group_of(project_id, fields)
-            if gid:
-                row = self._one("SELECT tab_id FROM command_groups WHERE id = ?", (gid,)) or {}
-                return {"group_id": gid, "tab_id": row.get("tab_id")}
-            return {"group_id": None, "tab_id": self._tab_of(project_id, fields.get("tab_id"))}
-        if "tab_id" in fields:
-            return {"group_id": None, "tab_id": self._tab_of(project_id, fields.get("tab_id"))}
-        return {}
-
     def _group_of(self, project_id: Optional[int], fields: dict[str, Any]) -> Optional[int]:
         """The group a command goes in: `group_id`, or `group_name` - found
         by name in the place, made when it is not there yet (History's
-        *Save to Commands* files into "From sessions" this way), in
-        `tab_id`'s tab."""
+        *Save to Commands* files into "From sessions" this way)."""
         name = " ".join(str(fields.get("group_name") or "").split())
         if name:
-            return int(self.command_group_named(project_id, name, fields.get("tab_id"))["id"])
+            return int(self.command_group_named(project_id, name)["id"])
         gid = fields.get("group_id")
         if not gid:
             return None
@@ -2351,91 +2326,34 @@ class Database:
         owner, args = self._owner(project_id)
         return self._all(f"SELECT * FROM command_groups WHERE {owner} ORDER BY sort_order, id", args)
 
-    def command_group_named(self, project_id: Optional[int], name: str,
-                            tab_id: Any = None) -> dict[str, Any]:
-        """A group by name, in any tab of the place - made in `tab_id`'s
-        when there is none yet."""
+    def command_group_named(self, project_id: Optional[int], name: str) -> dict[str, Any]:
+        """A group of the place by name, made when there is none yet."""
         owner, args = self._owner(project_id)
         row = self._one(f"SELECT * FROM command_groups WHERE {owner} AND name = ? COLLATE NOCASE",
                         [*args, name])
-        return row or self.create_command_group(project_id, name, tab_id)
+        return row or self.create_command_group(project_id, name)
 
-    def create_command_group(self, project_id: Optional[int], name: str,
-                             tab_id: Any = None) -> dict[str, Any]:
+    def create_command_group(self, project_id: Optional[int], name: str) -> dict[str, Any]:
         name = " ".join((name or "").split())[:80]
         if not name:
             raise ValueError("A group needs a name.")
-        tab = self._tab_of(project_id, tab_id)
         owner, args = self._owner(project_id)
         order = int(self._scalar(
             f"SELECT COALESCE(MAX(sort_order), -1) + 1 FROM command_groups WHERE {owner}", args))
-        cur = self._run("INSERT INTO command_groups(project_id, tab_id, name, sort_order, created_at)"
-                        " VALUES (?,?,?,?,?)",
-                        (int(project_id) if project_id else None, tab, name, order, time.time()))
+        cur = self._run("INSERT INTO command_groups(project_id, name, sort_order, created_at) VALUES (?,?,?,?)",
+                        (int(project_id) if project_id else None, name, order, time.time()))
         return self._one("SELECT * FROM command_groups WHERE id = ?", (int(cur.lastrowid),)) or {}
 
-    def update_command_group(self, group_id: int, name: Optional[str] = None,
-                             tab: Any = ...) -> Optional[dict[str, Any]]:
-        """Rename a group, or move it - and every command in it - to a tab
-        (`tab` None is Main)."""
-        row = self._one("SELECT * FROM command_groups WHERE id = ?", (group_id,))
-        if not row:
-            return None
-        with self._lock:
-            if name is not None:
-                name = " ".join((name or "").split())[:80]
-                if not name:
-                    raise ValueError("A group needs a name.")
-                self._conn.execute("UPDATE command_groups SET name = ? WHERE id = ?", (name, group_id))
-            if tab is not ...:
-                tab_id = self._tab_of(row["project_id"], tab)
-                self._conn.execute("UPDATE command_groups SET tab_id = ? WHERE id = ?", (tab_id, group_id))
-                self._conn.execute("UPDATE commands SET tab_id = ? WHERE group_id = ?", (tab_id, group_id))
-            self._conn.commit()
+    def rename_command_group(self, group_id: int, name: str) -> Optional[dict[str, Any]]:
+        name = " ".join((name or "").split())[:80]
+        if not name:
+            raise ValueError("A group needs a name.")
+        self._run("UPDATE command_groups SET name = ? WHERE id = ?", (name, group_id))
         return self._one("SELECT * FROM command_groups WHERE id = ?", (group_id,))
-
-    # ── command tabs (3.6) ──────────────────────────────────────────────────
-    def command_tabs(self, project_id: Optional[int]) -> list[dict[str, Any]]:
-        owner, args = self._owner(project_id)
-        return self._all(f"SELECT * FROM command_tabs WHERE {owner} ORDER BY sort_order, id", args)
-
-    def create_command_tab(self, project_id: Optional[int], name: str) -> dict[str, Any]:
-        name = " ".join((name or "").split())[:60]
-        if not name:
-            raise ValueError("A tab needs a name.")
-        owner, args = self._owner(project_id)
-        order = int(self._scalar(
-            f"SELECT COALESCE(MAX(sort_order), -1) + 1 FROM command_tabs WHERE {owner}", args))
-        cur = self._run("INSERT INTO command_tabs(project_id, name, sort_order, created_at) VALUES (?,?,?,?)",
-                        (int(project_id) if project_id else None, name, order, time.time()))
-        return self._one("SELECT * FROM command_tabs WHERE id = ?", (int(cur.lastrowid),)) or {}
-
-    def rename_command_tab(self, tab_id: int, name: str) -> Optional[dict[str, Any]]:
-        name = " ".join((name or "").split())[:60]
-        if not name:
-            raise ValueError("A tab needs a name.")
-        self._run("UPDATE command_tabs SET name = ? WHERE id = ?", (name, tab_id))
-        return self._one("SELECT * FROM command_tabs WHERE id = ?", (tab_id,))
-
-    def delete_command_tab(self, tab_id: int) -> None:
-        """A tab goes; what was in it - groups and commands - goes to Main.
-        Said here, not left to the foreign key: an older notebook's column
-        was added by ALTER, and nothing may hang on a tab that is gone."""
-        with self._lock:
-            self._conn.execute("UPDATE command_groups SET tab_id = NULL WHERE tab_id = ?", (tab_id,))
-            self._conn.execute("UPDATE commands SET tab_id = NULL WHERE tab_id = ?", (tab_id,))
-            self._conn.execute("DELETE FROM command_tabs WHERE id = ?", (tab_id,))
-            self._conn.commit()
-
-    def reorder_command_tabs(self, ids: list[int]) -> None:
-        with self._lock:
-            for order, item_id in enumerate(ids):
-                self._conn.execute("UPDATE command_tabs SET sort_order = ? WHERE id = ?", (order, int(item_id)))
-            self._conn.commit()
 
     def delete_command_group(self, group_id: int, with_commands: bool = False) -> int:
         """A group goes; its commands go with it only when asked, else they
-        fall back to no group - at the top of the tab."""
+        fall back to no group - at the top of the list."""
         with self._lock:
             gone = 0
             if with_commands:
@@ -2456,7 +2374,7 @@ class Database:
         # New ones go to the bottom: a list of commands is read in the order
         # the user built it - set up, run, test.
         values = {"kind": "command", "shell": "powershell", **self._command_values(fields)}
-        values.update(self._place_of_command(project_id, fields))
+        values["group_id"] = self._group_of(project_id, fields)
         owner, args = self._owner(project_id)
         order = int(self._scalar(
             f"SELECT COALESCE(MAX(sort_order), -1) + 1 FROM commands WHERE {owner}", args))
@@ -2474,14 +2392,13 @@ class Database:
         values = self._command_values(fields)
         if "project_id" in fields:
             values["project_id"] = int(fields["project_id"]) if fields["project_id"] else None
-        if "group_id" in fields or "group_name" in fields or "tab_id" in fields:
+        if "group_id" in fields or "group_name" in fields:
             row = self.command(command_id)
             place = values["project_id"] if "project_id" in values else (row["project_id"] if row else None)
-            values.update(self._place_of_command(place, fields))
+            values["group_id"] = self._group_of(place, fields)
         elif "project_id" in values:
-            # A group and a tab belong to one place.
+            # A group belongs to one place.
             values["group_id"] = None
-            values["tab_id"] = None
         if "sort_order" in fields:
             values["sort_order"] = int(fields["sort_order"])
         if values:

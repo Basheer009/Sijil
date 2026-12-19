@@ -224,6 +224,33 @@ def test_a_library_out_of_sight_stays_out_of_sight(sandbox):
     assert [r["archived"] for r in query(sandbox.db_file, "SELECT archived FROM notes")] == [1, 1]
 
 
+# ── 3.17: tabs inside Commands are groups ────────────────────────────────────
+
+
+def test_command_tabs_become_groups(sandbox):
+    path = sandbox.db_file
+    conn = fresh(path)
+    conn.execute("INSERT INTO projects(id, name, slug, created_at, updated_at) VALUES (5, 'tidepool', 'tidepool', ?, ?)", (T, T))
+    conn.executemany("INSERT INTO command_tabs(id, project_id, name, sort_order, created_at) VALUES (?,?,?,?,?)",
+                     [(1, 5, "Deploy", 0, T), (2, 5, "Build", 1, T), (3, None, "Empty", 0, T)])
+    conn.executemany("INSERT INTO command_groups(id, project_id, tab_id, name, sort_order, created_at) VALUES (?,?,?,?,?,?)",
+                     [(1, 5, 1, "Servers", 0, T), (2, 5, None, "build", 1, T)])
+    conn.executemany("INSERT INTO commands(project_id, group_id, tab_id, body, created_at, updated_at) VALUES (5,?,?,?,?,?)",
+                     [(None, None, "top", T, T), (None, 1, "push", T, T), (1, 1, "restart", T, T), (None, 2, "make", T, T)])
+    conn.commit()
+    conn.close()
+    Database(path).close()
+    db = Database(path)
+    names = {g["id"]: g["name"] for g in db.command_groups(5)}
+    # Main's groups first, then each tab's own commands and its groups.
+    assert list(names.values()) == ["build", "Deploy", "Servers"]
+    assert {c["body"]: names.get(c["group_id"]) for c in db.commands(5)} == {
+        "top": None, "push": "Deploy", "restart": "Servers", "make": "build"}
+    assert not db.command_groups(None)
+    db.close()
+    reopen_changes_nothing(path)
+
+
 # ── 2.5: scratch becomes notes ──────────────────────────────────────────────
 
 

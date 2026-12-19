@@ -621,6 +621,44 @@ def library_to_notes(conn: sqlite3.Connection) -> int:
     return len(rows)
 
 
+def has_command_tabs(conn: sqlite3.Connection) -> bool:
+    """Whether a place still has tabs inside its Commands."""
+    return bool(conn.execute("SELECT 1 FROM command_tabs LIMIT 1").fetchone())
+
+
+def command_tabs_to_groups(conn: sqlite3.Connection) -> int:
+    """3.17: Commands is one list of groups again. A tab (3.6) becomes a group
+    of its name for the commands that were loose in it, followed by the groups
+    it held; a tab with nothing loose needs no group. A group of that name
+    already there takes them."""
+    tabs = conn.execute("SELECT * FROM command_tabs ORDER BY sort_order, id").fetchall()
+    for place in {t["project_id"] for t in tabs}:
+        groups = conn.execute("SELECT id, name, tab_id FROM command_groups WHERE project_id IS ?"
+                              " ORDER BY sort_order, id", (place,)).fetchall()
+        mine = [t for t in tabs if t["project_id"] == place]
+        known = {t["id"] for t in mine}
+        order = [g["id"] for g in groups if g["tab_id"] not in known]
+        for t in mine:
+            loose = conn.execute("SELECT 1 FROM commands WHERE tab_id = ? AND group_id IS NULL",
+                                 (t["id"],)).fetchone()
+            if loose:
+                same = next((g["id"] for g in groups if g["name"].casefold() == t["name"].casefold()), None)
+                gid = same or conn.execute(
+                    "INSERT INTO command_groups(project_id, name, sort_order, created_at) VALUES (?,?,0,?)",
+                    (place, t["name"], t["created_at"])).lastrowid
+                conn.execute("UPDATE commands SET group_id = ? WHERE tab_id = ? AND group_id IS NULL",
+                             (gid, t["id"]))
+                if not same:
+                    order.append(gid)
+            order += [g["id"] for g in groups if g["tab_id"] == t["id"]]
+        for i, gid in enumerate(order):
+            conn.execute("UPDATE command_groups SET sort_order = ? WHERE id = ?", (i, gid))
+    conn.execute("UPDATE command_groups SET tab_id = NULL WHERE tab_id IS NOT NULL")
+    conn.execute("UPDATE commands SET tab_id = NULL WHERE tab_id IS NOT NULL")
+    conn.execute("DELETE FROM command_tabs")
+    return len(tabs)
+
+
 def drop_made_descriptions(conn: sqlite3.Connection) -> int:
     """A project's "Claude Code sessions from <path>." was written once, when
     sync made it, and went stale when the folder moved. The header reads it

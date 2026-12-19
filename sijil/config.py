@@ -250,9 +250,6 @@ DEFAULTS: dict[str, Any] = {
     # And for 3.5's messages between sessions, and the prompts that were
     # only "(a message from another Claude session)".
     "messages_read": False,
-    # The Commands tab's own tab each place was left on (3.6): {pid: tab id};
-    # missing is Main.
-    "command_tab": {},
     # Keep what each command printed (its start and end). Off, a log read
     # from then on keeps the command lines and no output - most of the
     # steps file's bytes.
