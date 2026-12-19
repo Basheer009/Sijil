@@ -524,6 +524,10 @@
     {:else if edit.section === 'media'}
       <div class="label">Screenshot inbox</div>
       <div class="panel mb-6">
+        <Row key="screenshot_inbox" label="Offer new screenshots" hint="At the top of the Media tab: what Win+Shift+S saved in the last 14 days, each to add or skip. Ctrl+V adds one either way.">
+          <Toggle key="screenshot_inbox" />
+        </Row>
+        {#if edit.val('screenshot_inbox')}
         <Row key="screenshots_dir" label="Screenshots folder" stack hint="Where the Media tab's inbox looks for new screenshots - the last 14 days of them.">
           <span class="mono text-[11.5px] text-ink-2 truncate flex-1 min-w-0" title={screenshotFolder}>{screenshotFolder}</span>
           {#if app.settings.screenshots_dir}
@@ -537,6 +541,7 @@
                : 'Nothing - every recent screenshot is offered.'}>
           <button class="btn btn-sm" disabled={!skipped && !clearedAt} onclick={showHiddenShots}>Show them again</button>
         </Row>
+        {/if}
       </div>
 
     {:else if edit.section === 'pad'}

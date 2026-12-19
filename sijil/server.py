@@ -1513,6 +1513,8 @@ def create_app(
         folder = media.screenshots_dir(settings["screenshots_dir"])
         if folder is None:
             return {"folder": "", "items": []}
+        if not settings["screenshot_inbox"]:
+            return {"folder": str(folder), "items": []}
         since = max(float(settings["screenshots_cleared_at"] or 0), time.time() - 14 * 86400)
         skipped = {p.lower() for p in settings["screenshots_skipped"]}
         by_path, by_sha = db.media_places()

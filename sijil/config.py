@@ -242,7 +242,9 @@ DEFAULTS: dict[str, Any] = {
     "hidden_commands": [entry for _, entries in COMMAND_HIDE_GROUPS for entry in entries],
     # History's commands: "runs" (most run first) or "recent".
     "commands_sort": "runs",
-    # The Media tab's screenshot inbox: the folder ("" finds Windows' own) and
+    # Offer new screenshots in the Media tab (3.17: off until asked for).
+    "screenshot_inbox": False,
+    # That inbox's folder ("" finds Windows' own) and
     # the moment the user last cleared it, as a POSIX time.
     "screenshots_dir": "",
     "screenshots_cleared_at": 0,

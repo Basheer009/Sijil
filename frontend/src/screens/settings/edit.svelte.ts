@@ -34,7 +34,7 @@ const OWN: Section[] = [
   { key: 'notes', label: 'Notes', icon: 'note', blurb: 'Your notes, and the editor they are written in.',
     keys: ['note_format', 'note_wrap', 'note_line_numbers', 'note_complete', 'note_margins', 'scratch_font_size'] },
   { key: 'media', label: 'Media', icon: 'image', blurb: 'Pictures: pasted, dropped, screenshots, and the ones shown to Claude.',
-    keys: ['screenshots_dir', 'screenshots_skipped'] },
+    keys: ['screenshot_inbox', 'screenshots_dir', 'screenshots_skipped'] },
   { key: 'pad', label: 'Scratchpad', icon: 'scratch', blurb: "The files Claude leaves in each session's scratchpad.",
     keys: ['pad_auto_keep'] },
   { key: 'smart', label: 'Thinking with you', icon: 'sparkle', blurb: 'Related things found as you work, and AI - Claude or a local model - when you ask.',

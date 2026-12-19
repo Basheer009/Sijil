@@ -257,6 +257,7 @@ class MediaStore {
 
   /* ── the screenshot inbox ─────────────────────────────────────────────── */
   async loadInbox() {
+    if (!app.settings.screenshot_inbox) { this.inbox = []; return; }
     try {
       const data = await GET<{ folder: string; items: Shot[] }>('/api/media/inbox');
       this.inbox = data.items;

@@ -58,7 +58,7 @@ app.provide('pickScreenshotFolder', () => media.pickFolder());
 // The inbox watches whatever folder the setting names - changed here, in
 // Settings, or in another window.
 app.settingHooks.push((key) => {
-  if (key === 'screenshots_dir' || key === 'screenshots_cleared_at') {
+  if (key === 'screenshot_inbox' || key === 'screenshots_dir' || key === 'screenshots_cleared_at') {
     media.inbox = [];
     if (media.onScreen()) media.loadInbox();
   }

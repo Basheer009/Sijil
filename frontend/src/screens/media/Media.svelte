@@ -69,8 +69,10 @@
     <button class="btn btn-sm" onclick={() => media.pasteImage()} title="Add the image on the clipboard - or just press Ctrl+V anywhere">
       <Icon name="paste" size={14} />Paste</button>
     <button class="btn btn-sm" onclick={() => media.addFiles()}><Icon name="plus" size={14} />Add images…</button>
-    <button class="icon-btn" data-menu title="The screenshot folder" onclick={e => app.openMenu('media-more', e)}>
-      <Icon name="more" size={16} /></button>
+    {#if app.settings.screenshot_inbox}
+      <button class="icon-btn" data-menu title="The screenshot folder" onclick={e => app.openMenu('media-more', e)}>
+        <Icon name="more" size={16} /></button>
+    {/if}
   </div>
 
   <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">
