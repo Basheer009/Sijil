@@ -28,7 +28,7 @@ READ_ME = """Sijil {version} for Windows
 =========================
 
 Sijil.exe      the app. Run it from anywhere - nothing to install.
-SijilMCP.exe   lets Claude Code sessions use Sijil (Settings > Sijil in Claude > Connect).
+SijilMCP.exe   lets Claude Code sessions use Sijil (Settings > Sijil MCP > Connect).
                Keep it in the same folder as Sijil.exe.
 
 Your notebook is kept in %APPDATA%\\Sijil. To keep it beside the exe instead

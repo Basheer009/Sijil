@@ -83,7 +83,6 @@ export function onKey(e: KeyboardEvent) {
     if (def?.newItem) def.newItem(); else app.act('newNote');
   }
   else if (key === 'r') { e.preventDefault(); app.refreshHere(); }
-  else if (key === 'm') { e.preventDefault(); app.act('openMemory'); }
   else if (key === 'd') { e.preventDefault(); app.act('openDashboard', app.focused || app.view === 'place' ? app.pid : null); }
   else if (/^[1-9]$/.test(e.key)) {
     const tab = app.tabs[Number(e.key) - 1];

@@ -16,6 +16,10 @@
   // svelte-ignore state_referenced_locally
   let scope = $state<'all' | 'project'>(asked === 'project' && app.pid ? 'project' : 'all');
   let filter = $state('');
+  // Tooling folders that feed nothing - claude-mem's observer makes one per
+  // run, 192 of 318 rows on the user's machine (3.18) - fold behind a line.
+  let showTooling = $state(false);
+  const tooling = (w: Workspace) => !!w.internal && !w.linked && !w.project_id;
 
   if (!sessions.survey) sessions.load();
 
@@ -23,8 +27,10 @@
     let list = sessions.survey?.workspaces || [];
     if (scope === 'project' && app.pid) list = list.filter(w => w.project_id === app.pid);
     const q = filter.trim().toLowerCase();
-    return q ? list.filter(w => w.label.toLowerCase().includes(q) || w.cwd.toLowerCase().includes(q)) : list;
+    if (q) return list.filter(w => w.label.toLowerCase().includes(q) || w.cwd.toLowerCase().includes(q));
+    return showTooling ? list : list.filter(w => !tooling(w));
   });
+  const toolingCount = $derived(filter.trim() ? 0 : (sessions.survey?.workspaces || []).filter(tooling).length);
 
   /** What the empty choice means for this folder: where its sessions would
    *  go on the next sync. */
@@ -97,6 +103,11 @@
         </select>
       </div>
     {/each}
+    {#if toolingCount && scope === 'all'}
+      <button class="link-btn mx-6 my-3 text-[12px]" onclick={() => (showTooling = !showTooling)}>
+        {showTooling ? 'Hide' : 'Show'} {fmtNum(toolingCount)} tooling folders - claude-mem's and other tools' own sessions, never synced
+      </button>
+    {/if}
 
     {#if sessions.busy && !sessions.survey}
       <div class="py-16 flex flex-col items-center gap-3 text-[12.5px] text-ink-4">

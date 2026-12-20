@@ -168,7 +168,7 @@
     [['Ctrl', 'K'], 'search or jump to'], [['Ctrl', 'Shift', 'F'], 'search only'], [['Ctrl', 'Tab'], 'next tab'],
     [['Ctrl', 'Shift', 'N'], 'this place in a new window'], [['Ctrl', 'B'], 'sidebar'], [['/'], 'search this tab'],
     [['1…7'], 'tabs'], [['↑', '↓', '←', '→'], 'walk a list and its folders'], [['N'], 'new'],
-    [['R'], 'refresh'], [['M'], 'docs of every project'], [['D'], "this place's dashboard"],
+    [['R'], 'refresh'], [['D'], "this place's dashboard"],
     [['E'], 'edit a note'], [['F3'], 'next match'], [['Ctrl', 'V'], 'anywhere to capture'],
   ];
   // What a search box understands (3.13), in About: what to type, what it finds.

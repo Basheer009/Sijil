@@ -131,7 +131,7 @@ The project is the folder the session runs in. What Claude writes is marked as
 Claude's, and it can never change a note of yours. Each tool has a switch, and
 every call is in a log you can read.
 
-**To set it up:** Settings › Sijil in Claude › *Connect*, then start a new
+**To set it up:** Settings › Sijil MCP › *Connect*, then start a new
 Claude Code session; `/mcp` lists it as `sijil`. Connect runs this, which you
 can also run yourself:
 

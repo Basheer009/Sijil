@@ -39,7 +39,7 @@ const OWN: Section[] = [
     keys: ['pad_auto_keep'] },
   { key: 'smart', label: 'Thinking with you', icon: 'sparkle', blurb: 'Related things found as you work, and AI - Claude or a local model - when you ask.',
     keys: ['show_related', 'ai_enabled', 'ai_provider', 'ai_model', 'ollama_model', 'ollama_url'] },
-  { key: 'mcp', label: 'Sijil in Claude', icon: 'logo', blurb: "Claude Code sessions using Sijil, through its MCP server: connecting them, what they may do, and what they asked.",
+  { key: 'mcp', label: 'Sijil MCP', icon: 'logo', blurb: "Claude Code sessions using Sijil, through its MCP server: connecting them, what they may do, and what they asked.",
     keys: ['mcp_tools_off'] },
   { key: 'backups', label: 'Backups', icon: 'database', blurb: 'The notebook is one file. Copies of it, and where it lives.',
     keys: ['backup_on_launch', 'backups_keep'] },

@@ -5,7 +5,7 @@
  * two lists - the project's own markdown and Claude's memory of it - behind
  * a switch; in General only the memory side, so there the tab is "Memory". */
 
-import { registerKind, registerSheet, registerTab, registerTool } from '$lib/registry';
+import { registerKind, registerSheet, registerTab } from '$lib/registry';
 import { app } from '$lib/app.svelte';
 import Docs from './Docs.svelte';
 import MemorySheet from './MemorySheet.svelte';
@@ -49,9 +49,7 @@ registerKind({ kind: 'file', placeOf: () => null, reveal: (item, q) => mem.revea
 
 registerSheet({ kind: 'memory', component: MemorySheet });
 
-app.provide('openMemory', () => mem.open());
-registerTool({
-  key: 'docs', order: 20, icon: 'book', label: 'Docs & memory of every project', keys: 'M',
-  blurb: 'Every markdown file and everything Claude remembers, in one list to search and read.', run: () => mem.open(),
-});
+// The sheet of every project's docs left Tools and `M` in 3.18: each project
+// has its own Docs tab, and the search box finds the rest - a file it finds
+// still opens here, the reader for a file of no project on screen.
 app.provide('setDocsSide', (side: Side) => docs.setKind(side === 'memory' ? 'memory' : 'docs'));
