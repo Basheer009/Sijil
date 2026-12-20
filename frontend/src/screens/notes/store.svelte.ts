@@ -124,8 +124,12 @@ class Notes {
     const folded = new Set(app.searching ? [] : (app.settings.notes_folded || []));
     const groups: NoteGroup[] = [];
     const folders = app.overview.folders || [];
+    // The server's order, kept as notes are saved: a save moves its row's
+    // `updated_at` and nothing else, so a note edited at the bottom of its
+    // folder stayed there until the list was loaded again (todo 66).
+    const order = (a: Note, b: Note) => (b.pinned || 0) - (a.pinned || 0) || (b.updated_at || 0) - (a.updated_at || 0);
     for (const f of folders) {
-      const mine = items.filter(n => n.folder_id === f.id);
+      const mine = items.filter(n => n.folder_id === f.id).sort(order);
       if (narrowed && !mine.length) continue;
       groups.push({ key: `f${f.id}`, head: true, folder: f, label: f.name, items: mine,
         count: narrowed ? mine.length : (f.note_count || mine.length), folded: folded.has(`f${f.id}`) });
