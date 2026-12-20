@@ -236,9 +236,9 @@
 
       <div class="border-t border-line px-3 py-2.5">
         <button class="rail-row h-8!" onclick={() => app.syncSessions()} title="Read new responses from ~/.claude/projects">
-          <Icon name="refresh" size={15} class={app.syncing ? 'animate-spin' : ''} />
-          <span>{app.syncing ? 'Syncing…' : 'Sync'}</span>
-          {#if app.lastSync && !app.syncing}<span class="rail-count">{fmtDate(app.lastSync)}</span>{/if}
+          <Icon name="refresh" size={15} class={app.syncSpins ? 'animate-spin' : ''} />
+          <span>{app.syncSpins ? 'Syncing…' : 'Sync'}</span>
+          {#if app.lastSync && !app.syncSpins}<span class="rail-count">{fmtDate(app.lastSync)}</span>{/if}
         </button>
         {#if app.update.version}
           <button class="rail-row h-8! text-accent!" onclick={() => app.act('openTool', 'updates')} title="A newer version of Sijil">
@@ -280,7 +280,7 @@
         {/each}
       </div>
       <div class="w-6 h-px bg-line my-1.5"></div>
-      <button class="icon-btn" title="Sync from Claude" onclick={() => app.syncSessions()}><Icon name="refresh" size={16} class={app.syncing ? 'animate-spin' : ''} /></button>
+      <button class="icon-btn" title="Sync from Claude" onclick={() => app.syncSessions()}><Icon name="refresh" size={16} class={app.syncSpins ? 'animate-spin' : ''} /></button>
       <button class="icon-btn strip-btn" class:is-active={app.view === 'tools'} style="--c: var(--c-tan)" onclick={() => app.act('openTool')}
               title={app.update.version ? `Tools - Sijil ${app.update.version} is out` : 'Tools'}><Icon name="wand" size={16} class={app.update.version ? 'text-accent' : ''} /></button>
       <button class="icon-btn" title="Settings" onclick={() => app.openSheet('settings')}><Icon name="settings" size={16} /></button>

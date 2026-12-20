@@ -94,6 +94,10 @@ class App {
   /** The Claude session sync, which the rail, the header and the launch
    *  screen all show. */
   syncing = $state(false);
+  /** A sync of the live timer (3.18) is running: no spinner, no toast. */
+  quietSync = $state(false);
+  /** Whether a sync shows: the spinner on the Sync buttons. */
+  get syncSpins() { return this.syncing && !this.quietSync; }
   lastSync = $state(0);
   /** The Claude Code sessions open on this machine now (3.14), asked every
    *  few seconds in every window: the rail and the header mark a project
@@ -676,9 +680,10 @@ class App {
   }
 
   /* ── Claude sessions ──────────────────────────────────────────────────── */
-  async syncSessions({ quiet = false, rescan = false, launch = false, splash: withSplash = false } = {}) {
+  async syncSessions({ quiet = false, rescan = false, launch = false, splash: withSplash = false, live = false } = {}) {
     if (this.syncing) return;
     this.syncing = true;
+    this.quietSync = live;
     if (!quiet) this.say('Reading Claude sessions…', 'tan');
     // The launch screen asks how far the sync has got; the sync itself is one
     // request that answers when it is done.
@@ -700,7 +705,7 @@ class App {
       if (result.created || result.updated || result.images) {
         await this.refreshCounts();
         if (!this.pid && this.projects.length && this.tab === 'responses') await this.go(this.projects[0].id);
-        if (result.created && !withSplash) {
+        if (result.created && !withSplash && !live) {
           const where = result.workspaces.slice(0, 3).map((w: any) => `${w.project} ${w.created}`).join(' · ');
           this.say(`${result.created} new from Claude — ${where}`, 'sage', () => this.act('openSessions'), 'Details');
         }
@@ -715,20 +720,21 @@ class App {
     } finally {
       clearInterval(polling);
       this.syncing = false;
+      this.quietSync = false;
     }
   }
 
   syncHooks: ((result: any) => void)[] = [];
 
-  /* Auto sync (3.10): `auto_sync_minutes` after the last full sync - the
-   * launch's, the button's or the timer's own - the main window reads
-   * Claude's sessions again. Checked every 30 s rather than set as one long
-   * timer, so a changed setting applies at once and a laptop waking from
-   * sleep syncs once, not once per missed interval. A project's own Refresh
-   * reads only its folders and does not count. A failed try waits a whole
-   * interval too, or a broken folder would be read every 30 s. It keeps
-   * running while the window sits in the tray: a hidden page's timers are
-   * slowed to once a minute, never stopped. */
+  /* Live sync (3.18; a timer of minutes, off by default, since 3.10): while
+   * the main window is on screen it reads Claude's sessions every 30 s,
+   * quietly - no toast, no spinner - and the lists that hear of a sync keep
+   * the reader's place (History offers the new turns with a button). Hidden
+   * (the tray, minimized) every 5 minutes: a hidden page's timers run once a
+   * minute anyway, and the notifications read Claude's files on the server.
+   * Counted from the last full sync, whoever started it; a project's own
+   * Refresh reads only its folders and does not count. A failed try waits
+   * as long, or a broken folder would be read on every tick. */
   private fullSyncAt = 0;
   private autoTriedAt = 0;
   private autoTimer: ReturnType<typeof setInterval> | undefined;
@@ -736,15 +742,15 @@ class App {
     if (this.focused || this.autoTimer) return;
     const startedAt = Date.now() / 1000;
     this.autoTimer = setInterval(() => {
-      const every = Number(this.settings.auto_sync_minutes) || 0;
-      if (every <= 0 || this.syncing) return;
+      if (!this.settings.live_sync || this.syncing || !this.booted) return;
+      const every = document.hidden ? 300 : 30;
       const now = Date.now() / 1000;
-      // Half a tick early beats a whole tick late: the last sync ended a
-      // moment after the tick that started it.
-      if (now - Math.max(this.fullSyncAt, this.autoTriedAt, startedAt) < every * 60 - 15) return;
+      // A little early beats a whole tick late: the last sync ended a moment
+      // after the tick that started it.
+      if (now - Math.max(this.fullSyncAt, this.autoTriedAt, startedAt) < every - 3) return;
       this.autoTriedAt = now;
-      this.syncSessions({ quiet: true });
-    }, 30_000);
+      this.syncSessions({ quiet: true, live: true });
+    }, 5_000);
   }
 
   /* Open sessions (3.14). Every 10 s while the window is on screen, at once

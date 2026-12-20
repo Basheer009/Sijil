@@ -28,7 +28,7 @@ const OWN: Section[] = [
   { key: 'tabs', label: 'Tabs', icon: 'select', blurb: 'Which tabs a project shows. Hiding one keeps everything in it.',
     keys: ['hidden_tabs'] },
   { key: 'sessions', label: 'Sessions', icon: 'responses', blurb: 'Your Claude Code sessions: when Sijil reads them, how they look here, and opening Claude.',
-    keys: ['sync_sessions_on_launch', 'auto_sync_minutes', 'default_range', 'entries_expanded', 'keep_command_output', 'claude_launchers'] },
+    keys: ['sync_sessions_on_launch', 'live_sync', 'default_range', 'entries_expanded', 'keep_command_output', 'claude_launchers'] },
   { key: 'commands', label: 'Commands', icon: 'terminal', blurb: 'The commands Claude ran: which are worth running again, and which are left out.',
     keys: ['hidden_commands'] },
   { key: 'notes', label: 'Notes', icon: 'note', blurb: 'Your notes, and the editor they are written in.',

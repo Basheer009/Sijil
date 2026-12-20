@@ -54,7 +54,7 @@
       <button class="btn" onclick={() => sessions.load(true)} disabled={!!sessions.busy}
               title="Read every log again - slower, and finds what a quick look skips">Rescan</button>
       <button class="btn btn-accent" onclick={() => app.syncSessions()} disabled={!!(sessions.busy || app.syncing)}>
-        <span class="inline-flex" class:animate-spin={app.syncing}><Icon name="refresh" size={14} /></span>Sync now
+        <span class="inline-flex" class:animate-spin={app.syncSpins}><Icon name="refresh" size={14} /></span>Sync now
       </button>
       <button class="icon-btn" title="Close  (Esc)" onclick={() => app.closeSheet('sessions')}><Icon name="x" size={16} /></button>
     </div>

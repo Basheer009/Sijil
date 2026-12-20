@@ -39,10 +39,6 @@
   // The slider's top end means "fill the window" - stored as 0.
 
   /* ── Claude sessions (3.8) ── */
-  // Minutes between syncs (3.10); 0 is off.
-  const AUTO_SYNC = [{ value: 0, label: 'Off' }, { value: 5, label: 'Every 5 minutes' },
-    { value: 15, label: 'Every 15 minutes' }, { value: 30, label: 'Every 30 minutes' },
-    { value: 60, label: 'Every hour' }, { value: 180, label: 'Every 3 hours' }];
   let claudeInfo = $state<{ installed: boolean } | null>(null);
   $effect(() => {
     if (edit.section === 'sessions' && !claudeInfo) GET('/api/claude/info').then(r => { claudeInfo = r; }).catch(() => {});
@@ -337,14 +333,11 @@
              hint="From ~/.claude/projects. The sync button and R read them any time.">
           <Toggle key="sync_sessions_on_launch" />
         </Row>
-        <Row key="auto_sync_minutes" label="Sync on its own"
-             hint={edit.val('auto_sync_minutes') > 0
-               ? 'Counted from the last sync, whichever started it. It goes on while Sijil waits in the tray.'
-               : 'Off: Sijil reads new turns when it opens and when you ask.'}>
-          <select class="field w-auto! min-h-[28px]! h-7! py-0! text-[12px]!" value={String(edit.val('auto_sync_minutes') || 0)}
-                  onchange={e => edit.set('auto_sync_minutes', Number(e.currentTarget.value))}>
-            {#each AUTO_SYNC as o (o.value)}<option value={String(o.value)}>{o.label}</option>{/each}
-          </select>
+        <Row key="live_sync" label="Keep up with Claude as it works"
+             hint={edit.val('live_sync')
+               ? 'New turns every 30 seconds while Sijil is on screen, every 5 minutes while it is hidden.'
+               : 'Off: Sijil reads new turns when it opens, and when you press Sync or R.'}>
+          <Toggle key="live_sync" />
         </Row>
         <Row label="Folders and links"
              hint="Which Claude Code folders feed which project, which are switched off, and what is waiting to be filed.">
@@ -354,7 +347,7 @@
         </Row>
         <Row label="Sync now" hint={app.lastSync ? `Last read ${fmtDate(app.lastSync)}.` : 'Read every linked folder for new turns.'}>
           <button class="btn btn-sm" disabled={!!app.syncing} onclick={() => app.syncSessions()}>
-            <span class:animate-spin={app.syncing} class="inline-flex"><Icon name="refresh" size={13} /></span>Sync
+            <span class:animate-spin={app.syncSpins} class="inline-flex"><Icon name="refresh" size={13} /></span>Sync
           </button>
         </Row>
       </div>

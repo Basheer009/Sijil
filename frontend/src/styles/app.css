@@ -1018,6 +1018,14 @@ html.light .scrim { background: rgb(60 44 28 / .28); }
   box-shadow: 0 8px 22px -8px rgb(0 0 0 / calc(var(--shadow-strength) + .1));
 }
 .to-top:hover { color: rgb(var(--text-1)); border-color: rgb(var(--place, var(--accent)) / .6); }
+/* New turns from the live sync (3.18): the place's colour, top centre, where
+   they are. */
+.to-top.is-new {
+  /* Centred by margins: `.pop` ends in `transform: none` (2.6.2). */
+  left: 0; right: 0; margin-inline: auto; width: fit-content; bottom: auto; top: 50px;
+  color: rgb(var(--text-1)); background: rgb(var(--surface-2));
+  border-color: rgb(var(--place, var(--accent)) / .7);
+}
 
 /* ── docs & memory ──────────────────────────────────────────────────────── */
 .section-head {

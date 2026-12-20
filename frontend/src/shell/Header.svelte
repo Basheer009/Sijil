@@ -157,11 +157,15 @@
               <span class="w-px h-4 bg-line mx-1"></span>
             </div>
           {/if}
-          <button class="btn" onclick={() => app.refreshHere()} disabled={app.syncing}
-                  title={app.pid ? 'Read new responses for this project  (R)' : 'Sync every Claude folder  (R)'}>
-            <Icon name="refresh" size={14} class={app.syncing ? 'animate-spin' : ''} />
-            <span>{app.pid ? 'Refresh' : 'Sync all'}</span>
-          </button>
+          <!-- Live sync reads new turns on its own (3.18): the button is for
+               whoever switched it off. R still reads at once. -->
+          {#if !app.settings.live_sync}
+            <button class="btn" onclick={() => app.refreshHere()} disabled={app.syncing}
+                    title={app.pid ? 'Read new responses for this project  (R)' : 'Sync every Claude folder  (R)'}>
+              <Icon name="refresh" size={14} class={app.syncSpins ? 'animate-spin' : ''} />
+              <span>{app.pid ? 'Refresh' : 'Sync all'}</span>
+            </button>
+          {/if}
           <!-- Out of the More menu: a place's own settings
                are reached often enough to be a button. -->
           <button class="icon-btn" onclick={() => app.openSheet('settings', { scope: app.pid ? 'place' : 'all' })}

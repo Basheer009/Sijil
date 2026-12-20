@@ -114,7 +114,12 @@
 </div>
 
 <div class="flex-1 min-h-0 relative flex flex-col">
-{#if history.scrolledDown}
+{#if history.newAbove}
+  <!-- New turns from the live sync wait here (3.18): nothing moves under the reader. -->
+  <button class="to-top is-new pop" onclick={() => history.backToTop()}>
+    <span class="ico">{@html icon('chevronUp', 14, 2.2)}</span><span>{history.newAbove === 1 ? 'A new turn' : `${history.newAbove} new turns`}</span>
+  </button>
+{:else if history.scrolledDown}
   <button class="to-top pop" onclick={() => history.backToTop()}>
     <span class="ico">{@html icon('chevronUp', 14, 2.2)}</span><span>Back to top</span>
   </button>

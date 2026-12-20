@@ -222,9 +222,11 @@ DEFAULTS: dict[str, Any] = {
     "place_overrides": {},
     # Claude Code session ingest.
     "sync_sessions_on_launch": True,
-    # Read new turns on a timer as well (3.10): minutes between syncs, 0 off.
-    # The main window runs it, also while Sijil waits in the tray.
-    "auto_sync_minutes": 0,
+    # Read new turns as Claude writes them (3.18): every 30 s while the main
+    # window is on screen, every 5 minutes while hidden, quietly. It replaced
+    # `auto_sync_minutes` (3.10: a timer of minutes, off by default; a stored
+    # value is ignored now).
+    "live_sync": True,
     # Closing the main window leaves Sijil in the tray instead of quitting
     # (3.10); the tray's menu quits.
     "keep_running": False,

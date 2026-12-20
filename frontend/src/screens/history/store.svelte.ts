@@ -294,6 +294,9 @@ class History {
   scroller: HTMLElement | null = null;
   /** Far enough down that *Back to top* is worth showing. */
   scrolledDown = $state(false);
+  /** Turns a sync put above the reader (3.18): the button offers them, and
+   *  nothing on screen moves. Cleared at the top. */
+  newAbove = $state(0);
 
   private seq = 0;
   private rangeBefore = '';
@@ -355,6 +358,7 @@ class History {
   reset() {
     this.seq += 1;
     this.scrolledDown = false;
+    this.newAbove = 0;
     this.place = null;
     this.items = [];
     this.total = 0;
@@ -445,7 +449,7 @@ class History {
     const at = this.place || this.measure();
     this.place = null;
     // A search cleared by the tab switch, or another list: a fresh feed.
-    if (!at || at.query !== (app.q.trim() ? app.q : '') || at.view !== `${this.view}|${this.cmdAll}`) return this.reload();
+    if (!at || at.query !== (app.q.trim() ? app.q : '') || at.view !== `${this.view}|${this.cmdAll}`) { this.newAbove = 0; return this.reload(); }
     await tick();
     this.restore(at);
     return this.refresh(at);
@@ -464,6 +468,7 @@ class History {
    *  to the top that a new filter means. */
   private async refresh(at: Place) {
     const seq = ++this.seq;
+    const had = new Set(this.items.map(r => r.id));
     const limit = Math.min(300, Math.max(40, at.n));
     this.loading = true;
     try {
@@ -496,7 +501,18 @@ class History {
       if (seq === this.seq) this.loading = false;
     }
     if (seq !== this.seq) return;
+    // At the top, new turns just appear; further down they wait behind the
+    // button. A list in time order (one session) grows at its end: no button.
+    const atTop = at.top < 40;
+    const fresh = this.commandsOnly || this.session || this.query.trim() || !had.size ? 0 : this.items.filter(r => !had.has(r.id)).length;
+    if (!atTop && fresh) this.newAbove += fresh;
     await tick();
+    if (atTop) {
+      if (this.scroller) this.scroller.scrollTop = 0;
+      this.newAbove = 0;
+      await this.afterHitsChange();
+      return;
+    }
     // Further down than one request reaches: the pages after it, a few.
     for (let i = 0; i < 4 && at.row && !this.root?.querySelector(`[data-row="${CSS.escape(at.row)}"]`)
       && (this.commandsOnly ? this.cmdCount < this.cmdTotal : this.items.length < this.total); i += 1) {
@@ -633,10 +649,12 @@ class History {
     const el = this.scroller;
     if (!el) return;
     this.scrolledDown = el.scrollTop > TO_TOP_AFTER;
+    if (el.scrollTop < 40) this.newAbove = 0;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 500) this.loadMore();
   }
 
   backToTop() {
+    this.newAbove = 0;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scroller?.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
   }
