@@ -50,7 +50,6 @@ class App {
   settings = $state<Settings>(DEFAULT_SETTINGS);
   colors = $state<string[]>([]);
   /** The order a new project takes the colours in (`config.COLOR_ORDER`). */
-  colorOrder = $state<string[]>([]);
   /** The hidden_commands list as Settings shows it, in groups (3.7). */
   commandHideGroups = $state<[string, string[]][]>([]);
   ranges = $state<{ key: string; label: string }[]>([]);
@@ -144,15 +143,6 @@ class App {
   }
   get tabDef(): TabDef | undefined { return tabs.get(this.tab); }
 
-  /** The colour a new project starts with: the least used, as the server
-   *  picks it (`db.pick_color`), so the rail stops being one colour. */
-  nextColor(): string {
-    const used = new Map<string, number>();
-    for (const p of this.projects) used.set(p.color, (used.get(p.color) || 0) + 1);
-    const order = this.colorOrder.length ? this.colorOrder : this.colors;
-    return [...order].sort((a, b) => (used.get(a) || 0) - (used.get(b) || 0) || order.indexOf(a) - order.indexOf(b))[0] || 'tan';
-  }
-
   /** A setting as it applies here: the project's own value if it has one. */
   setting<K extends string>(key: K): any {
     const own = (this.settings.place_overrides || {})[String(this.pid)];
@@ -186,7 +176,6 @@ class App {
       this.general = data.general;
       this.stats = data.stats;
       this.colors = data.colors;
-      this.colorOrder = data.color_order || data.colors;
       this.commandHideGroups = data.command_hide_groups || [];
       this.claudeMemAvailable = !!data.claude_mem;
       this.update = { version: '', ...data.update };

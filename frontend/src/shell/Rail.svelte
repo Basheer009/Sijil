@@ -202,7 +202,6 @@
                 {#if app.groupsOn}
                   <button class="icon-btn icon-btn-sm" title="New group of projects" onclick={() => app.startGroup()}><Icon name="layers" size={14} /></button>
                 {/if}
-                <button class="icon-btn icon-btn-sm" title="New project" onclick={() => app.openSheet('project', { project: null })}><Icon name="plus" size={14} /></button>
               {/if}
             </div>
           {/if}
@@ -229,7 +228,7 @@
         {/each}
         {#if app.booted && !app.projects.length}
           <div class="px-2 py-6 text-[12px] text-ink-4 leading-relaxed">
-            No projects yet. Sync from Claude, or make one with <b>+</b>.
+            No projects yet. A project appears here once Claude Code has worked in a folder.
           </div>
         {/if}
       </div>
@@ -294,7 +293,6 @@
   {@const at = app.groups.findIndex(x => x.id === g.id)}
   <Menu anchor={app.menu.anchor} width={220}>
     <MenuItem icon="edit" label="Rename" onclick={() => app.startRenameGroup(g)} />
-    <MenuItem icon="plus" label="New project in it…" onclick={() => app.openSheet('project', { project: null, group: g.id })} />
     <div class="menu-sep"></div>
     <MenuItem icon="arrowUp" label="Move up" disabled={at <= 0} onclick={() => app.shiftGroup(g, -1)} />
     <MenuItem icon="arrowDown" label="Move down" disabled={at < 0 || at >= app.groups.length - 1} onclick={() => app.shiftGroup(g, 1)} />

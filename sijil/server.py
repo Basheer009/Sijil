@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
 from . import children, claudeapi, claudecli, commands, mcpapi, updates
-from .config import COLOR_ORDER, COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
+from .config import COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
 from .db import Database, clean_text, first_line, hide_entries, slugify, words_hidden
 
 # The frontend must never be cached. `no-cache` is not enough here: WebView2
@@ -232,7 +232,6 @@ def create_app(
             "tags": db.tags(),
             "stats": stats,
             "colors": COLORS,
-            "color_order": COLOR_ORDER,
             "command_hide_groups": COMMAND_HIDE_GROUPS,
             "ranges": RANGES,
             "todos": db.todo_counts(),
@@ -345,13 +344,8 @@ def create_app(
         return db.projects(include_archived=archived,
                            order=order or db.settings()["project_order"])
 
-    @app.post("/api/projects")
-    def create_project(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        name = (payload.get("name") or "").strip()
-        if not name:
-            raise HTTPException(400, "A project needs a name.")
-        return db.create_project(name, color=payload.get("color", ""),
-                                 description=payload.get("description", ""))
+    # No route makes a project (3.18): a project is a folder Claude Code
+    # worked in, made by the sync. Sijil only reads them.
 
     @app.patch("/api/projects/{project_id}")
     def patch_project(project_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:

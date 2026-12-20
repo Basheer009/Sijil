@@ -93,7 +93,6 @@
       ...offered('mcpLog', { label: 'MCP log', hint: 'what Claude sessions asked of Sijil', icon: 'claude', run: () => app.act('mcpLog') }),
       { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', run: () => app.toggleTheme() },
       { label: 'Export this place…', icon: 'download', run: () => app.act('exportHere') },
-      { label: 'New project', icon: 'plus', run: () => app.openSheet('project', { project: null }) },
       { label: 'General', hint: 'notes, todos and media of no project', icon: 'globe', run: () => app.go(0) },
       ...(app.groupsOn ? [{ label: 'New group of projects', icon: 'layers', run: () => app.startGroup() }] : []),
       ...(app.focused ? [] : [{ label: app.settings.rail_collapsed ? 'Expand the sidebar' : 'Collapse the sidebar', hint: 'Ctrl+B', icon: 'panelClose', run: () => app.toggleSetting('rail_collapsed') }]),

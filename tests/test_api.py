@@ -7,6 +7,7 @@ import io
 from pathlib import Path
 
 from fakeclaude import answer, write_session
+from sijil import db as sijil_db
 
 
 def test_bootstrap_on_a_new_notebook(client, sandbox):
@@ -26,23 +27,37 @@ def test_bootstrap_on_a_new_notebook(client, sandbox):
     assert client.get("/api/overview", params={"project_id": 999}).status_code == 404
 
 
-def test_projects_get_distinct_colours_and_need_a_name(client):
-    assert client.post("/api/projects", json={"name": "  "}).status_code == 400
-    made = [client.post("/api/projects", json={"name": n}).json()
-            for n in ("tidepool", "lantern", "orchard")]
-    assert [p["slug"] for p in made] == ["tidepool", "lantern", "orchard"]
-    assert len({p["color"] for p in made}) == 3
-    # Same name again: a new slug, never a clash.
-    again = client.post("/api/projects", json={"name": "tidepool"}).json()
-    assert again["slug"] == "tidepool-2"
-    renamed = client.patch(f"/api/projects/{made[1]['id']}", json={"name": "Lantern"}).json()
+def make_project(client, sandbox, name: str) -> int:
+    """A project the way a user gets one: Claude Code worked in a folder, and
+    the sync filed it. Nothing else makes a project (3.18)."""
+    folder = sandbox.work / name
+    folder.mkdir(exist_ok=True)
+    write_session(sandbox.claude, folder, [(f"What is {name} for?", answer(name))])
+    client.post("/api/sessions/sync", json={})
+    return next(p["id"] for p in client.get("/api/projects").json() if p["slug"] == name)
+
+
+def test_projects_come_from_claude_with_distinct_colours(client, sandbox):
+    # Sijil makes no project of its own: the route is gone.
+    assert client.post("/api/projects", json={"name": "tidepool"}).status_code in (404, 405)
+    made = [make_project(client, sandbox, n) for n in ("tidepool", "lantern", "orchard")]
+    projects = {p["id"]: p for p in client.get("/api/projects").json()}
+    assert [projects[i]["slug"] for i in made] == ["tidepool", "lantern", "orchard"]
+    assert len({projects[i]["color"] for i in made}) == 3
+    renamed = client.patch(f"/api/projects/{made[1]}", json={"name": "Lantern"}).json()
     assert renamed["name"] == "Lantern"
     names = {p["name"] for p in client.get("/api/projects").json()}
     assert names == {"tidepool", "Lantern", "orchard"}
 
 
-def test_notes_folders_and_search(client):
-    pid = client.post("/api/projects", json={"name": "orchard"}).json()["id"]
+def test_a_second_project_of_the_same_name_gets_its_own_slug(sandbox):
+    database = sijil_db.Database()
+    assert database.create_project("tidepool")["slug"] == "tidepool"
+    assert database.create_project("tidepool")["slug"] == "tidepool-2"
+
+
+def test_notes_folders_and_search(client, sandbox):
+    pid = make_project(client, sandbox, "orchard")
     # A new note with no folder lands in the place's Scratch folder.
     note = client.post("/api/notes", json={"project_id": pid, "body": "Prune the pear trees in March",
                                            "format": "text"}).json()
@@ -85,8 +100,8 @@ def test_notes_folders_and_search(client):
     assert client.get(f"/api/notes/{md['id']}").json()["archived"] == 1
 
 
-def test_todos_link_and_finishing_archives_their_notes(client):
-    pid = client.post("/api/projects", json={"name": "tidepool"}).json()["id"]
+def test_todos_link_and_finishing_archives_their_notes(client, sandbox):
+    pid = make_project(client, sandbox, "tidepool")
     note = client.post("/api/capture", json={"to": "note", "text": "Tide tables for the week",
                                              "project_id": pid}).json()["item"]
     other = client.post("/api/notes", json={"project_id": pid, "body": "Buoy colours"}).json()

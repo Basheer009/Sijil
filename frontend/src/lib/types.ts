@@ -111,7 +111,6 @@ export interface Bootstrap {
   tags: { id: number; name: string; use_count: number }[];
   stats: Record<string, number>;
   colors: string[];
-  color_order?: string[];
   command_hide_groups?: [string, string[]][];
   ranges: { key: string; label: string }[];
   todos: { open: number; global_open: number };
