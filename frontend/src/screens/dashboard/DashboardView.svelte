@@ -5,6 +5,7 @@
   so nothing needs a legend; a bar's numbers show on hover.
 -->
 <script lang="ts">
+  import { liveSentence, liveWord } from '$lib/live';
   import { app } from '$lib/app.svelte';
   import { dirOf, fmtDate, fmtNum, modelName } from '$lib/format';
   import Icon from '../../ui/Icon.svelte';
@@ -127,7 +128,7 @@
               <div class="dash-live">
                 <button class="dash-live-main" onclick={() => openLive(s)}
                         title={s.project_id ? (s.turns ? `Its ${s.turns} turns in ${s.project_name}` : `Open ${s.project_name}`) : 'Not linked to a project - open Claude sessions & links'}>
-                  <span class="live-dot" class:is-busy={s.status === 'busy'} title={s.status === 'busy' ? 'Working' : 'Waiting for you'}></span>
+                  <span class="live-dot" class:is-busy={s.status === 'busy'} class:is-asks={s.status === 'waiting'} title={liveSentence(s)}></span>
                   <span class="dash-live-name mono" dir="ltr">{s.name || s.session_id.slice(0, 8)}</span>
                   <span class="truncate text-ink-3 min-w-0" dir={dirOf(s.title)}>{s.title || (s.turns ? '' : 'Nothing filed yet')}</span>
                   <span class="flex-1"></span>
@@ -137,7 +138,7 @@
                     <span class="dash-live-place text-ink-4" title={s.cwd}>{s.label}</span>
                   {/if}
                   {#if s.model}<span class="text-[11px] text-ink-4 shrink-0" title={s.model}>{modelName(s.model)}</span>{/if}
-                  <span class="text-[11px] text-ink-4 whitespace-nowrap shrink-0" title="Started {fmtDate(s.started_at)}">{s.status === 'busy' ? 'working' : `idle ${fmtDate(s.updated_at)}`}</span>
+                  <span class="text-[11px] text-ink-4 whitespace-nowrap shrink-0" title="Started {fmtDate(s.started_at)}">{s.status === 'idle' || !s.status ? `idle ${fmtDate(s.updated_at)}` : liveWord(s)}</span>
                 </button>
                 <button class="icon-btn icon-btn-sm dash-cmd-tools" title="Copy its name - the one other sessions send messages to"
                         onclick={() => app.copyText(s.name, 'Name copied.')}><Icon name="copy" size={13} /></button>

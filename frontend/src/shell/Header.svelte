@@ -3,6 +3,7 @@
   serves whatever is on screen.
 -->
 <script lang="ts">
+  import { liveSentence } from '$lib/live';
   import { app } from '$lib/app.svelte';
   import { PATCH } from '$lib/api';
   import { views, text } from '$lib/registry';
@@ -82,8 +83,9 @@
   // Claude sessions open in this project now (3.14), from the app's poll.
   const live = $derived(app.liveIn(app.pid));
   const liveBusy = $derived(live.filter(x => x.status === 'busy').length);
+  const liveAsks = $derived(live.filter(x => x.status === 'waiting').length);
   const liveTitle = $derived([
-    ...live.map(x => `${x.title || x.name || 'A session'} - ${x.status === 'busy' ? 'working' : 'waiting for you'}`),
+    ...live.map(x => `${x.title || x.name || 'A session'} - ${liveSentence(x).toLowerCase()}`),
     live.length === 1 && live[0].turns ? 'Click: its turns here' : 'Click: the Dashboard lists them',
   ].join(String.fromCharCode(10)));
   function openLive() {
@@ -110,10 +112,10 @@
             <h1 class="font-display text-[21px] leading-7 font-bold tracking-tight truncate">{app.pid ? (app.project?.name || '') : 'General'}</h1>
             {#if live.length}
               <!-- Claude sessions open in this project now (3.14) -->
-              <button class="live-chip shrink-0" class:is-busy={liveBusy > 0} onclick={openLive}
+              <button class="live-chip shrink-0" class:is-busy={liveBusy > 0 && !liveAsks} class:is-asks={liveAsks > 0} onclick={openLive}
                       title={liveTitle}>
-                <span class="live-dot" class:is-busy={liveBusy > 0}></span>
-                {live.length === 1 ? 'Claude is open' : `${live.length} Claude sessions open`}{liveBusy ? (live.length === 1 ? ' · working' : ` · ${liveBusy} working`) : ''}
+                <span class="live-dot" class:is-busy={liveBusy > 0 && !liveAsks} class:is-asks={liveAsks > 0}></span>
+                {live.length === 1 ? 'Claude is open' : `${live.length} Claude sessions open`}{liveAsks ? (live.length === 1 ? ' · needs you' : ` · ${liveAsks} need you`) : liveBusy ? (live.length === 1 ? ' · working' : ` · ${liveBusy} working`) : ''}
               </button>
             {/if}
           </div>

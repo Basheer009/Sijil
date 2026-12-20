@@ -13,6 +13,7 @@
   import { fmtDate, initials } from '$lib/format';
   import { autofocus } from '$lib/dom';
   import type { Project, ProjectGroup } from '$lib/types';
+  import { liveSentence, liveWord, mostUrgent } from '$lib/live';
   import Icon from '../ui/Icon.svelte';
   import Menu from '../ui/Menu.svelte';
   import MenuItem from '../ui/MenuItem.svelte';
@@ -102,9 +103,9 @@
   /** A project's open Claude sessions, for its tooltip - with what follows. */
   function liveWords(open: any[]) {
     if (!open.length) return '';
-    const busy = open.filter(x => x.status === 'busy').length;
-    const n = open.length === 1 ? 'A Claude session is open' : `${open.length} Claude sessions are open`;
-    return `${n} here${busy ? ` - ${busy === open.length && open.length === 1 ? 'working' : `${busy} working`}` : ' - waiting for you'}${String.fromCharCode(10)}`;
+    const nl = String.fromCharCode(10);
+    if (open.length === 1) return `A Claude session is open here - ${liveSentence(open[0]).toLowerCase()}${nl}`;
+    return `${open.length} Claude sessions are open here:${nl}${open.map(x => `  ${x.name || 'a session'} - ${liveWord(x)}`).join(nl)}${nl}`;
   }
   const away = (pid: number) => app.openPlaces.includes(pid);
 </script>
@@ -218,8 +219,8 @@
                 <span class="dot"></span>
                 <span class="truncate">{p.name}</span>
                 {#if open.length}
-                  {@const busy = open.some(x => x.status === 'busy')}
-                  <span class="rail-live" class:is-busy={busy}>{busy ? 'working' : 'waiting'}</span>
+                  {@const st = mostUrgent(open)}
+                  <span class="rail-live" class:is-busy={st === 'busy'} class:is-asks={st === 'asks'}>{st === 'asks' ? 'needs you' : st === 'busy' ? 'working' : 'idle'}</span>
                 {/if}
                 {#if away(p.id)}<Icon name="newWindow" size={12} class="away-mark" />{/if}
               </button>
@@ -271,7 +272,7 @@
           {#each sec.shown as p (p.id)}
             {@const open = app.liveIn(p.id)}
             <button class="rail-badge" class:is-active={isHere(p.id)} class:is-away={away(p.id)} class:is-live={open.length > 0}
-                    class:is-busy={open.some(x => x.status === 'busy')} style="--c: var(--c-{p.color})"
+                    class:is-busy={mostUrgent(open) === 'busy'} class:is-asks={mostUrgent(open) === 'asks'} style="--c: var(--c-{p.color})"
                     title="{liveWords(open)}{p.name}{sec.group ? ` · ${sec.label}` : ''} - Ctrl+click opens it in a new window" onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}>
               {initials(p.name)}
             </button>

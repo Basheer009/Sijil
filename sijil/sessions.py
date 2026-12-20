@@ -1099,7 +1099,7 @@ def _process_started(pid: int) -> Optional[int]:
 def live_sessions() -> list[dict[str, Any]]:
     """The Claude Code sessions open on this machine now, from the file each
     keeps while it runs (`~/.claude/sessions/<pid>.json`: its id, folder,
-    name, busy or idle). A file whose process is gone - or whose pid a new
+    name, and busy, idle or waiting). A file whose process is gone - or whose pid a new
     process took, by its start time - is left behind by a crash: not live.
     Tooling sessions (claude-mem's observer, in a dot-folder) are not the
     user's and are left out, the way the sessions panel starts them off."""
@@ -1126,10 +1126,16 @@ def live_sessions() -> list[dict[str, Any]]:
         out.append({
             "pid": pid, "session_id": str(data["sessionId"]), "cwd": cwd,
             "name": str(data.get("name") or ""), "named": data.get("nameSource") not in (None, "derived"),
+            # `waiting` (seen 21 Dec, Claude Code 2.1.353) while a question
+            # is open - `waitingFor` says which, "permission prompt" so far.
+            # Read as idle until 3.18, so a session asking leave looked done.
             "status": str(data.get("status") or ""), "kind": str(data.get("kind") or ""),
+            "waiting_for": str(data.get("waitingFor") or "") if data.get("status") == "waiting" else "",
             "started_at": float(data.get("startedAt") or 0) / 1000,
             "updated_at": float(data.get("statusUpdatedAt") or data.get("updatedAt") or 0) / 1000,
             "version": str(data.get("version") or ""),
         })
-    out.sort(key=lambda s: (s["status"] != "busy", -s["updated_at"]))
+    # The ones that need the user first, then the ones working.
+    rank = {"waiting": 0, "busy": 1}
+    out.sort(key=lambda s: (rank.get(s["status"], 2), -s["updated_at"]))
     return out

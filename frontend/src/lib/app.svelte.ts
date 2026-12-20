@@ -786,7 +786,7 @@ class App {
       // A sync brought something to this place: the counts, and the list.
       if (this.booted && pid === this.pid && this.filedFor === pid && (answer.filed?.[pid] || 0) !== this.filedAt) this.refreshCounts();
       // Only a real change is written: the rail redraws on every assignment.
-      const key = (xs: any[]) => xs.map(x => `${x.pid}:${x.status}:${x.project_id}:${x.turns}`).join('|');
+      const key = (xs: any[]) => xs.map(x => `${x.pid}:${x.status}:${x.waiting_for}:${x.name}:${x.project_id}:${x.turns}`).join('|');
       if (key(items) !== key(this.live)) this.live = items;
     } catch { /* the next tick */ }
   }
