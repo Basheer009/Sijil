@@ -878,7 +878,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     # With `keep_running` on, closing the main window hides it; Sijil goes on
     # in the tray - the server, the windows of single projects, auto sync -
     # until *Quit Sijil*.
-    shell = {"keep_running": False, "quitting": False, "told": False, "ending": False}
+    shell = {"keep_running": False, "notify": False, "quitting": False, "told": False, "ending": False}
     hidden: set[str] = set()
 
     def bring(key: str) -> bool:
@@ -914,14 +914,26 @@ def main(argv: Optional[list[str]] = None) -> int:
     def on_settings(settings: dict[str, Any]) -> None:
         on = bool(settings.get("keep_running"))
         shell["keep_running"] = on
+        shell["notify"] = bool(settings.get("notify"))
         if args.no_window:
             return
-        if on:
+        # The icon is there for either: a notification comes from it (3.18).
+        if on or shell["notify"]:
             tray.start()
         else:
             tray.stop()
-            if "main" in hidden:              # switched off from a project's window
-                bring("main")
+        if not on and "main" in hidden:       # switched off from a project's window
+            bring("main")
+
+    def notify(notice: Any) -> None:
+        """A notification from the server's watcher (3.18). A click opens
+        Home - or the todo it is about - in the main window."""
+        if args.no_window or shell["quitting"] or shell["ending"]:
+            return
+        extra = {"open": f"todo:{notice.todo_id}:{notice.project_id or 0}"} if notice.todo_id else {"tab": "home"}
+        tray.start()
+        tray.notify(notice.title, notice.text,
+                    on_click=lambda: open_window(None, WINDOW_TITLE, extra) or show_main())
 
     def to_tray(sender: Any, event: Any) -> None:
         """The main window's FormClosing, after pywebview's own: a close the
@@ -970,7 +982,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                      open_places=open_places, close_place=close_place,
                      paint_title_bars=paint_title_bars, menu_pick=menu_pick,
                      wake=None if args.no_window else wake, on_settings=on_settings,
-                     instance_token=lambda: token.get("value", ""), told=told)
+                     instance_token=lambda: token.get("value", ""), told=told,
+                     notify=None if args.no_window else notify)
     port = args.port or free_port()
     if not port:
         tell_failure(NO_SERVER, not args.no_window)

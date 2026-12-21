@@ -50,6 +50,10 @@
     <div class="text-[11.5px] text-ink-4">{home.mode === 'activity' ? `Every project · ${app.projects.length} of them` : today}</div>
   </div>
   <span class="flex-1"></span>
+  <button class="icon-btn" class:is-on={!!app.settings.notify} onclick={() => app.toggleSetting('notify')}
+          title={app.settings.notify ? 'Notifications are on: a session waiting for you, a long turn finished, a reminder due. Click to turn them off.' : 'Notifications are off. Click to be told when a session waits for you, a long turn finishes or a reminder is due.'}>
+    <Icon name={app.settings.notify ? 'bell' : 'bellOff'} size={16} />
+  </button>
   <div class="seg">
     <button class:is-on={home.mode === 'home'} onclick={() => home.setMode('home')}>Home</button>
     <button class:is-on={home.mode === 'activity'} onclick={() => home.setMode('activity')} title="Counts and charts of every project">Activity</button>

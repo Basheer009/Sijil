@@ -1,7 +1,10 @@
-"""Sijil's icon beside the clock, while *Keep Sijil running* is on (3.10).
+"""Sijil's icon beside the clock, while *Keep Sijil running* is on (3.10) or
+notifications are (3.18): a notification comes from an icon there.
 
-Closing the main window then hides it instead of quitting; this icon brings
-it back (a click, or *Open Sijil*) and is the way out (*Quit Sijil*). pystray
+Closing the main window then hides it instead of quitting (*Keep Sijil
+running* only); this icon brings it back (a click, or *Open Sijil*) and is
+the way out (*Quit Sijil*). A click on a notification runs what came with it
+(`notify(..., on_click)`) - pystray itself ignores that click. pystray
 runs its own hidden window and message loop on a thread of its own, which
 Windows allows for a notification-area icon; it never touches pywebview's
 GUI thread - the callbacks it is given do, through pywebview's own calls.
@@ -14,6 +17,9 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+# Shell_NotifyIcon's word for a click on the notification itself.
+NIN_BALLOONUSERCLICK = 0x0405
+
 
 class Tray:
     def __init__(self, icon_file: Path, on_open: Callable[[], Any], on_quit: Callable[[], Any]) -> None:
@@ -22,6 +28,7 @@ class Tray:
         self.on_quit = on_quit
         self._icon: Optional[Any] = None
         self._lock = threading.Lock()
+        self._on_click: Optional[Callable[[], Any]] = None
 
     @property
     def running(self) -> bool:
@@ -49,6 +56,7 @@ class Tray:
             )
             self._icon = pystray.Icon("Sijil", image, "Sijil", menu)
             icon = self._icon
+            self._hear_clicks(icon)
             threading.Thread(target=icon.run, name="sijil-tray", daemon=True).start()
             return True
 
@@ -59,12 +67,30 @@ class Tray:
             with contextlib.suppress(Exception):
                 icon.stop()
 
-    def notify(self, title: str, text: str) -> None:
+    def notify(self, title: str, text: str, on_click: Optional[Callable[[], Any]] = None) -> None:
         icon = self._icon
         if icon is None:
             return
+        # The newest notification is the one a click can mean.
+        self._on_click = on_click
         with contextlib.suppress(Exception):
             icon.notify(text, title)
+
+    def _hear_clicks(self, icon: Any) -> None:
+        """Wrap pystray's handler of the icon's messages (its Windows backend
+        keeps them in `_message_handlers`) to hear a click on a notification."""
+        with contextlib.suppress(Exception):
+            from pystray._util import win32  # type: ignore[import-not-found]
+            original = icon._message_handlers[win32.WM_NOTIFY]
+
+            def on_notify(wparam: Any, lparam: Any) -> Any:
+                if lparam == NIN_BALLOONUSERCLICK:
+                    fn = self._on_click
+                    if fn is not None:
+                        self._run(fn)
+                    return 0
+                return original(wparam, lparam)
+            icon._message_handlers[win32.WM_NOTIFY] = on_notify
 
     @staticmethod
     def _run(fn: Callable[[], Any]) -> None:

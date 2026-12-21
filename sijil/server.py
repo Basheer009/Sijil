@@ -26,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
 from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, updates
+from . import notify as notices
 from .config import COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
 from .db import Database, clean_text, first_line, hide_entries, slugify, words_hidden
 
@@ -116,6 +117,7 @@ def create_app(
     on_settings: Optional[Callable[[dict[str, Any]], None]] = None,
     instance_token: Optional[Callable[[], str]] = None,
     told: Optional[Callable[[dict[str, Any]], None]] = None,
+    notify: Optional[Callable[[notices.Notice], None]] = None,
 ) -> FastAPI:
     ensure_dirs()
     db = Database()
@@ -2178,5 +2180,24 @@ def create_app(
     mcpapi.register(app, db, instance_token or (lambda: ""), told)
     # Claude Code's own settings, read and changed (3.15).
     claudeapi.register(app, db)
+
+    # Notifications (3.18): the desktop shell shows them; a headless server
+    # has nowhere to. Claude Code's session files are looked at every 3 s -
+    # a handful of small JSON files - while the setting is on.
+    if notify:
+        watcher = notices.Watcher()
+
+        def watch() -> None:
+            while True:
+                time.sleep(3)
+                try:
+                    if not db.settings()["notify"]:
+                        watcher.seen.clear()
+                        continue
+                    for notice in watcher.tick(live_sessions(), notices.in_front):
+                        notify(notice)
+                except Exception:  # noqa: BLE001 - the next look may do better
+                    pass
+        threading.Thread(target=watch, name="sijil-notify", daemon=True).start()
 
     return app

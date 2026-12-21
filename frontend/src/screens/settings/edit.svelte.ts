@@ -24,7 +24,7 @@ export interface Section {
  * left to right, then the housekeeping. */
 const OWN: Section[] = [
   { key: 'general', label: 'General', icon: 'settings', blurb: 'How Sijil looks, and where things land.',
-    keys: ['theme', 'entry_font_size', 'project_tab', 'project_order', 'project_groups', 'keep_running', 'search_history'] },
+    keys: ['theme', 'entry_font_size', 'project_tab', 'project_order', 'project_groups', 'keep_running', 'notify', 'search_history'] },
   { key: 'tabs', label: 'Tabs', icon: 'select', blurb: 'Which tabs a project shows. Hiding one keeps everything in it.',
     keys: ['hidden_tabs'] },
   { key: 'sessions', label: 'Sessions', icon: 'responses', blurb: 'Your Claude Code sessions: when Sijil reads them, how they look here, and opening Claude.',

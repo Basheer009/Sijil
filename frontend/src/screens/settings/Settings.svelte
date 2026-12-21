@@ -313,6 +313,10 @@
              hint="Closing the window leaves Sijil running in the tray, beside the clock. Click its icon to bring the window back; right-click it to quit.">
           <Toggle key="keep_running" />
         </Row>
+        <Row key="notify" label="Notifications"
+             hint="When a Claude session waits for you, when a turn of a minute or more finishes, and when a todo's reminder is due. Not while that session's terminal is in front. Sijil's icon sits by the clock while this is on.">
+          <Toggle key="notify" />
+        </Row>
       </div>
 
       <div class="label">Search</div>

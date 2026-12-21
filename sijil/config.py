@@ -230,6 +230,10 @@ DEFAULTS: dict[str, Any] = {
     # Closing the main window leaves Sijil in the tray instead of quitting
     # (3.10); the tray's menu quits.
     "keep_running": False,
+    # Windows notifications (3.18): a Claude session waits on you, a turn of a
+    # minute or more finished, a todo's reminder is due. Sijil's icon sits by
+    # the clock while it is on, since that is what a notification comes from.
+    "notify": True,
     # Set once every session log has been read for the images the user showed
     # Claude - the first launch of 2.4 does that, behind the launch screen.
     "media_backfilled": False,
