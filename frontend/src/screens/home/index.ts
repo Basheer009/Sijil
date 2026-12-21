@@ -21,3 +21,4 @@ app.provide('openDashboard', (place: string | number | null = null) => {
 app.syncHooks.push((result: any) => {
   if (app.view === 'home' && home.mode === 'home' && (result.created || result.updated)) home.load({ quiet: true });
 });
+

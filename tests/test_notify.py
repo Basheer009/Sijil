@@ -86,3 +86,30 @@ def test_the_server_tells_the_shell_when_a_session_waits(sandbox, monkeypatch):
                 break
             time.sleep(0.25)
     assert [n.kind for n in got] == ["asks"] and "permission prompt" in got[0].text
+
+
+def test_a_reminder_is_due_once_and_on_home(client, sandbox):
+    import time
+
+    from sijil import db as sijil_db
+
+    todo = client.post("/api/todos", json={"text": "Call the lamp maker"}).json()
+    soon = time.time() + 3600
+    saved = client.patch(f"/api/todos/{todo['id']}", json={"remind_at": soon}).json()
+    assert saved["remind_at"] == soon and saved["reminded_at"] == 0
+    home = client.get("/api/home").json()["todos"]
+    assert home["due"] == [] and home["items"][0]["remind_at"] == soon
+
+    past = time.time() - 5
+    client.patch(f"/api/todos/{todo['id']}", json={"remind_at": past})
+    home = client.get("/api/home").json()["todos"]
+    assert [t["id"] for t in home["due"]] == [todo["id"]] and home["items"] == []
+
+    database = sijil_db.Database()
+    [due] = database.due_reminders(time.time())
+    database.mark_reminded(due["id"], time.time())
+    assert database.due_reminders(time.time()) == []          # told once
+    # Still due on Home until done or cleared.
+    assert client.get("/api/home").json()["todos"]["due"]
+    client.patch(f"/api/todos/{todo['id']}", json={"done": 1})
+    assert client.get("/api/home").json()["todos"]["due"] == []

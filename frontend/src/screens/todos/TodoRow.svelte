@@ -8,10 +8,11 @@
 -->
 <script lang="ts">
   import { app } from '$lib/app.svelte';
+  import { clock } from '$lib/clock.svelte';
   import { esc, markEscaped, queryRegex } from '$lib/render';
   import { dirOf, fmtDate } from '$lib/format';
   import Icon from '../../ui/Icon.svelte';
-  import { head, more, todos, type Todo } from './store.svelte';
+  import { head, more, remindLabel, todos, type Todo } from './store.svelte';
 
   let { t }: { t: Todo } = $props();
 
@@ -85,6 +86,13 @@
       {/if}
     {/if}
 
+    {#if !t.done && t.remind_at}
+      {@const due = t.remind_at <= clock.now / 1000}
+      <button class="remind-chip" class:is-due={due} onclick={() => app.openSheet('todo-remind', { todo: t })} title="The reminder - click to change it">
+        <Icon name="alarm" size={12} />{remindLabel(t.remind_at, clock.now / 1000)}
+      </button>
+    {/if}
+
     {#if !t.done && t.links.length}
       <div class="flex items-center gap-1.5 flex-wrap mt-2">
         {#each t.links as l (`${l.kind}${l.id}`)}
@@ -108,6 +116,7 @@
   <span class="item-num shrink-0 self-start mt-[3px]" title="todo:{t.id} - the number a Claude Code session calls it by">#{t.id}</span>
   <div class="todo-actions flex items-center gap-0.5 shrink-0">
     {#if !t.done}
+      <button class="icon-btn icon-btn-sm" onclick={() => app.openSheet('todo-remind', { todo: t })} title="Remind me"><Icon name="alarm" size={14} /></button>
       <button class="icon-btn icon-btn-sm" onclick={() => todos.addDetailsNote(t)} title="Write details in a new linked note"><Icon name="note" size={14} /></button>
       <button class="icon-btn icon-btn-sm" onclick={() => app.openSheet('todo-link-note', { todo: t })} title="Link an existing note"><Icon name="link" size={14} /></button>
       <button class="icon-btn icon-btn-sm" onclick={() => todos.startEdit(t)} title="Edit  (double-click)"><Icon name="edit" size={14} /></button>
@@ -119,6 +128,13 @@
 
 <style>
   .todo-row { position: relative; }
+  .remind-chip {
+    display: inline-flex; align-items: center; gap: 5px; margin-top: 6px;
+    height: 22px; padding: 0 8px; border-radius: 99px;
+    font-size: 11.5px; color: rgb(var(--text-3)); background: rgb(var(--surface-3));
+  }
+  .remind-chip:hover { color: rgb(var(--text-1)); }
+  .remind-chip.is-due { color: rgb(var(--c-amber)); background: rgb(var(--c-amber) / .14); font-weight: 600; }
   /* The select square sits in the gutter left of the row, so choosing it
      never moves the text. It shows on hover, and on every row while
      anything is selected. */

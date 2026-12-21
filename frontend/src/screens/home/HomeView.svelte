@@ -11,6 +11,7 @@
   import { liveSentence, liveState } from '$lib/live';
   import Icon from '../../ui/Icon.svelte';
   import DashboardView from '../dashboard/DashboardView.svelte';
+  import { remindLabel } from '../todos/store.svelte';
   import { home, type Pickup } from './store.svelte';
 
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -18,8 +19,11 @@
   const asks = $derived(app.live.filter(s => liveState(s) === 'asks'));
   const running = $derived(app.live.filter(s => liveState(s) !== 'asks'));
   const pickup = $derived(home.data?.pickup || []);
-  const todos = $derived(home.data?.todos || { items: [], total: 0 });
-  const quiet = $derived(!asks.length && !running.length && !pickup.length && !todos.total);
+  const todos = $derived(home.data?.todos || { items: [], total: 0, due: [] });
+  // Todos whose reminder has come (3.18): they need you too.
+  const due = $derived(todos.due || []);
+  const needs = $derived(asks.length + due.length);
+  const quiet = $derived(!needs && !running.length && !pickup.length && !todos.total);
 
   /** A session's turns in its project, when any are filed; else the project. */
   function openLive(s: any) {
@@ -41,6 +45,13 @@
   }
 
   const s = (n: number) => (n === 1 ? '' : 's');
+
+  // A reminder that comes while Home is up moves to Needs you; the git counts
+  // and the last turns follow too. Once a minute, only while it is in sight.
+  $effect(() => {
+    const timer = setInterval(() => { if (!document.hidden && home.mode === 'home') home.load({ quiet: true }); }, 60_000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 <div class="h-[68px] px-7 flex items-center gap-3 border-b border-line bg-surface-0 shrink-0">
@@ -66,10 +77,22 @@
 <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">
   <div class="home mx-auto px-7 pt-7 pb-16 flex flex-col gap-8">
 
-    {#if asks.length}
+    {#if needs}
       <section>
-        <h2 class="home-h is-asks">Needs you<span class="n">{asks.length}</span></h2>
+        <h2 class="home-h is-asks">Needs you<span class="n">{needs}</span></h2>
         <div class="home-list">
+          {#each due as t (t.id)}
+            <button class="home-row" onclick={() => app.openItem('todo', t)} title="A todo's reminder has come - open it">
+              <Icon name="alarm" size={15} class="text-tone-amber shrink-0" />
+              <span class="home-main">
+                <span class="home-title" dir={dirOf(t.text)}>{t.text.split(String.fromCharCode(10))[0]}</span>
+                <span class="home-sub">
+                  <span class="home-place" style:--c="var(--c-{t.project_color || 'sky'})"><span class="dot"></span>{t.project_name || 'General'}</span>
+                  <span class="text-tone-amber font-semibold">{remindLabel(t.remind_at)}</span>
+                </span>
+              </span>
+            </button>
+          {/each}
           {#each asks as x (x.pid)}
             <button class="home-row" onclick={() => openLive(x)} title="{liveSentence(x)} - switch to its terminal to answer">
               <span class="live-dot is-asks"></span>
@@ -142,9 +165,9 @@
       </section>
     {/if}
 
-    {#if todos.total}
+    {#if todos.items.length}
       <section>
-        <h2 class="home-h">Todos<span class="n">{fmtNum(todos.total)}</span></h2>
+        <h2 class="home-h">Todos<span class="n">{fmtNum(todos.total - due.length)}</span></h2>
         <div class="home-list">
           {#each todos.items as t (t.id)}
             <button class="home-row" onclick={() => app.openItem('todo', t)}>
@@ -153,11 +176,15 @@
                 <span class="home-title font-normal!" dir={dirOf(t.text)}>{t.text.split(String.fromCharCode(10))[0]}</span>
               </span>
               <span class="home-place shrink-0" style:--c="var(--c-{t.project_color || 'sky'})"><span class="dot"></span>{t.project_name || 'General'}</span>
-              <span class="home-when">{fmtDate(t.created_at)}</span>
+              {#if t.remind_at}
+                <span class="home-when inline-flex items-center gap-1" title="Its reminder"><Icon name="alarm" size={11} />{remindLabel(t.remind_at)}</span>
+              {:else}
+                <span class="home-when">{fmtDate(t.created_at)}</span>
+              {/if}
             </button>
           {/each}
         </div>
-        {#if todos.total > todos.items.length}
+        {#if todos.total - due.length > todos.items.length}
           <div class="home-foot">The newest {todos.items.length}. Each project's Todos tab has the rest.</div>
         {/if}
       </section>

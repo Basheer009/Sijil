@@ -2183,7 +2183,9 @@ def create_app(
 
     # Notifications (3.18): the desktop shell shows them; a headless server
     # has nowhere to. Claude Code's session files are looked at every 3 s -
-    # a handful of small JSON files - while the setting is on.
+    # a handful of small JSON files - and the todos' reminders, while the
+    # setting is on. Off, a reminder that comes is not marked told: Home
+    # still lists it under Needs you.
     if notify:
         watcher = notices.Watcher()
 
@@ -2196,6 +2198,10 @@ def create_app(
                         continue
                     for notice in watcher.tick(live_sessions(), notices.in_front):
                         notify(notice)
+                    now = time.time()
+                    for todo in db.due_reminders(now):
+                        db.mark_reminded(int(todo["id"]), now)
+                        notify(notices.reminder(todo))
                 except Exception:  # noqa: BLE001 - the next look may do better
                     pass
         threading.Thread(target=watch, name="sijil-notify", daemon=True).start()

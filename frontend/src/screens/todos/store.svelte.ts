@@ -31,6 +31,8 @@ export interface Todo {
   done_at: number;
   sort_order: number;
   created_at: number;
+  /** A reminder (3.18): when, in seconds; 0 for none. */
+  remind_at?: number;
   project_name?: string | null;
   project_color?: string | null;
   links: TodoLink[];
@@ -165,6 +167,16 @@ class Todos {
     const at = this.items.findIndex(t => t.id === saved.id);
     // The list row carries its place's name and colour; the PATCH answer does not.
     if (at >= 0) this.items[at] = { ...this.items[at], ...saved };
+  }
+
+  /** Set or clear a todo's reminder (0). Told once, by a notification, when
+   *  it comes; due, it is on Home under Needs you. */
+  async remind(t: Todo, at: number) {
+    try {
+      const saved = await PATCH<Todo>(`/api/todos/${t.id}`, { remind_at: at });
+      this.replace(saved);
+      app.say(at ? `I'll remind you ${remindLabel(at).toLowerCase()}.` : 'Reminder cleared.', 'sage');
+    } catch (error) { app.fail(error); }
   }
 
   async toggle(t: Todo) {
@@ -364,3 +376,15 @@ class Todos {
 }
 
 export const todos = new Todos();
+
+/** When a reminder is, in words: "Today 18:00", "Tomorrow 09:00",
+ *  "Mon 28 Dec 09:00" - and "Due since …" once it has come. */
+export function remindLabel(at: number, now = Date.now() / 1000): string {
+  const d = new Date(at * 1000);
+  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const day = Math.floor((d.getTime() - start.getTime()) / 86_400_000);
+  const when = day === 0 ? `Today ${time}` : day === 1 ? `Tomorrow ${time}` : day === -1 ? `Yesterday ${time}`
+    : `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+  return at <= now ? `Due since ${when.charAt(0).toLowerCase()}${when.slice(1)}` : when;
+}

@@ -126,6 +126,14 @@ class Watcher:
                        s.get("project_id"), str(s.get("session_id") or ""), int(s.get("pid") or 0))]
 
 
+def reminder(todo: dict[str, Any]) -> Notice:
+    """A todo's reminder has come (3.18, todo 50)."""
+    text = str(todo.get("text") or "").strip().splitlines()
+    where = str(todo.get("project_name") or "General")
+    return Notice("todo", f"Reminder - {where}", (text[0] if text else "A todo")[:200],
+                  todo.get("project_id"), todo_id=int(todo.get("id") or 0))
+
+
 # ── which window is in front ────────────────────────────────────────────────
 def _parents() -> dict[int, int]:
     """Every process's parent, from one snapshot of the process list."""

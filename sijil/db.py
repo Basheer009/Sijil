@@ -757,6 +757,10 @@ class Database:
                     # 'claude' for what a session wrote through MCP (3.11).
                     ("notes", "author", "TEXT NOT NULL DEFAULT ''"),
                     ("todos", "author", "TEXT NOT NULL DEFAULT ''"),
+                    # A reminder (3.18, todo 50): when, 0 for none; and when it
+                    # was last told, so it is told once.
+                    ("todos", "remind_at", "REAL NOT NULL DEFAULT 0"),
+                    ("todos", "reminded_at", "REAL NOT NULL DEFAULT 0"),
                     ("scratch", "file_path", "TEXT NOT NULL DEFAULT ''")):
                 have = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
                 if have and column not in have:
@@ -2181,6 +2185,10 @@ class Database:
             elif key == "sort_order":
                 sets.append("sort_order = ?")
                 args.append(int(value))
+            elif key == "remind_at":
+                # A new time is a new reminder: told again when it comes.
+                sets += ["remind_at = ?", "reminded_at = 0"]
+                args.append(max(0.0, float(value or 0)))
         if sets:
             args.append(todo_id)
             with self._lock:
@@ -2750,18 +2758,39 @@ class Database:
         return rows
 
     def home_todos(self, limit: int = 8) -> dict[str, Any]:
-        """Home's *Todos*: the open ones everywhere, newest first, and how many
-        there are."""
-        items = self._all("""
-            SELECT t.id, t.project_id, t.text, t.created_at,
+        """Home's *Todos*: the open ones everywhere - those with a reminder
+        first, the soonest first, then the newest - and how many there are.
+        The ones already due are Home's *Needs you* (`due`)."""
+        now = time.time()
+        due = self._all("""
+            SELECT t.id, t.project_id, t.text, t.created_at, t.remind_at,
                    p.name AS project_name, p.color AS project_color
             FROM todos t LEFT JOIN projects p ON p.id = t.project_id
-            WHERE t.done = 0 AND (p.id IS NULL OR p.archived = 0)
-            ORDER BY t.created_at DESC, t.id DESC LIMIT ?""", [int(limit)])
+            WHERE t.done = 0 AND t.remind_at > 0 AND t.remind_at <= ?
+              AND (p.id IS NULL OR p.archived = 0)
+            ORDER BY t.remind_at""", [now])
+        items = self._all("""
+            SELECT t.id, t.project_id, t.text, t.created_at, t.remind_at,
+                   p.name AS project_name, p.color AS project_color
+            FROM todos t LEFT JOIN projects p ON p.id = t.project_id
+            WHERE t.done = 0 AND NOT (t.remind_at > 0 AND t.remind_at <= ?)
+              AND (p.id IS NULL OR p.archived = 0)
+            ORDER BY t.remind_at = 0, t.remind_at, t.created_at DESC, t.id DESC LIMIT ?""", [now, int(limit)])
         total = int(self._scalar("""
             SELECT COUNT(*) FROM todos t LEFT JOIN projects p ON p.id = t.project_id
             WHERE t.done = 0 AND (p.id IS NULL OR p.archived = 0)"""))
-        return {"items": items, "total": total}
+        return {"items": items, "total": total, "due": due}
+
+    def due_reminders(self, now: float) -> list[dict[str, Any]]:
+        """Open todos whose reminder has come and was not told yet."""
+        return self._all("""
+            SELECT t.id, t.project_id, t.text, t.remind_at, p.name AS project_name
+            FROM todos t LEFT JOIN projects p ON p.id = t.project_id
+            WHERE t.done = 0 AND t.remind_at > 0 AND t.remind_at <= ? AND t.reminded_at < t.remind_at
+            ORDER BY t.remind_at""", [now])
+
+    def mark_reminded(self, todo_id: int, now: float) -> None:
+        self._run("UPDATE todos SET reminded_at = ? WHERE id = ?", (now, int(todo_id)))
 
     def top_models(self, project_id: Optional[int], everywhere: bool, since: float,
                    limit: int = 8) -> list[dict[str, Any]]:

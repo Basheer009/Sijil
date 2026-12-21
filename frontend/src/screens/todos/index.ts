@@ -9,6 +9,7 @@ import { app } from '$lib/app.svelte';
 import Todos from './Todos.svelte';
 import LinkNoteSheet from './LinkNoteSheet.svelte';
 import LinkTodoSheet from './LinkTodoSheet.svelte';
+import RemindSheet from './RemindSheet.svelte';
 import { todos } from './store.svelte';
 
 // A Claude Code session added or finished a todo (3.11): the list follows.
@@ -47,5 +48,6 @@ registerKind({ kind: 'todo', reveal: item => todos.reveal(item) });
 
 registerSheet({ kind: 'todo-link-note', component: LinkNoteSheet });
 registerSheet({ kind: 'link-todo', component: LinkTodoSheet });
+registerSheet({ kind: 'todo-remind', component: RemindSheet });
 
 app.provide('linkTodo', (target: Record<string, any> = {}) => app.openSheet('link-todo', target));

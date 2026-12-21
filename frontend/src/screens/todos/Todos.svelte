@@ -172,6 +172,7 @@
     {#if !t.done}
       <!-- A done todo's notes are archived with it: nothing to add to. -->
       <MenuItem icon="edit" label="Edit" onclick={() => todos.startEdit(t)} />
+      <MenuItem icon="alarm" label={t.remind_at ? 'Change the reminder…' : 'Remind me…'} onclick={() => app.openSheet('todo-remind', { todo: t })} />
       <MenuItem icon="link" label="Link a note…" onclick={() => app.openSheet('todo-link-note', { todo: t })} />
     {/if}
     <MenuItem icon="copy" label="Copy" onclick={() => todos.copy(t)} />
