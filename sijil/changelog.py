@@ -14,6 +14,45 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "3.18.0",
+        "date": "2026-12-21",
+        "title": "Home: what needs you, and where you stopped",
+        "sections": [
+            {"heading": "Home", "items": [
+                "Home takes the Dashboard's place at the top of the sidebar. It answers one question across "
+                "every project: what needs you now? A Claude session waiting for you, the sessions running, "
+                "where you left off in each project you worked in lately, and your open todos.",
+                "Pick up where you left off shows each project's last question, its open todos and the files "
+                "git has not seen committed - and Resume opens Claude Code in that session again.",
+                "The charts are Home's second view, Activity. Each project has its own numbers in its first "
+                "tab, the one with no name; D opens it, and opens Home anywhere else.",
+            ]},
+            {"heading": "Claude, live", "items": [
+                "Sessions keep up on their own: Sijil reads new turns every 30 seconds, quietly. Scrolled down, "
+                "a button offers the new turns instead of moving what you read. Settings › Sessions turns it off.",
+                "A session waiting on a permission question now says it needs you - in the sidebar, the "
+                "header and on Home. It used to look idle.",
+                "Notifications: when a session waits for you, and when a turn of a minute or more finishes. "
+                "Not while that session's terminal is the window in front. One switch, on Home or in "
+                "Settings › General.",
+            ]},
+            {"heading": "Reminders", "items": [
+                "A todo can have a time to remind you: in an hour, this evening, tomorrow, or any day. "
+                "A notification tells you when it comes, and it waits on Home under Needs you until it is done.",
+            ]},
+            {"heading": "Tidier", "items": [
+                "Sijil makes no projects of its own any more: a project is a folder Claude Code worked in. "
+                "The + buttons are gone.",
+                "Sync, Tools and Settings are one row of icons at the foot of the sidebar again.",
+                "Tools › Claude sessions & folders folds away the folders claude-mem and other tools make "
+                "for themselves. Docs of every project left Tools: the search box finds them, and each "
+                "project has its Docs tab.",
+                "Settings › Sijil in Claude is called Sijil MCP.",
+                "A note you edit moves to the top of its folder at once.",
+            ]},
+        ],
+    },
+    {
         "version": "3.17.0",
         "date": "2026-12-19",
         "title": "Tidier: less to look at, easier to find",

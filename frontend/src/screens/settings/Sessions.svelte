@@ -17,7 +17,7 @@
   let scope = $state<'all' | 'project'>(asked === 'project' && app.pid ? 'project' : 'all');
   let filter = $state('');
   // Tooling folders that feed nothing - claude-mem's observer makes one per
-  // run, 192 of 318 rows on the user's machine (3.18) - fold behind a line.
+  // run, 192 of 318 rows on one machine (3.18) - fold behind a line.
   let showTooling = $state(false);
   const tooling = (w: Workspace) => !!w.internal && !w.linked && !w.project_id;
 

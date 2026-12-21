@@ -58,14 +58,20 @@ Around them:
 - **One search box** (`Ctrl`+`K`): any project or command, and the sessions,
   notes, todos, pictures, docs and memory of every project at once, in English
   and Arabic, with `"phrases"` and `-exclusions`.
-- **Dashboard** (`D`): the sessions open now, the week against the last one,
-  open todos, the commands you run most.
+- **Home** (`D`): what needs you across every project - a Claude session
+  waiting on a question, the sessions running, where you left off in each
+  project (its last question, open todos, files not committed, and *Resume*),
+  and your todos, with reminders. *Activity* beside it has the charts; each
+  project has its own numbers in its first tab.
+- **Live**: new turns arrive every 30 seconds without moving what you read,
+  and a notification says when a session waits for you, a long turn finishes,
+  or a reminder is due.
 - **Claude Code's settings** (Settings › Claude Code): model, context size,
   MCP servers, plugins, skills and agents, for every project or for one, each
   explained in plain words.
 - **Tools**: what changed in those settings and when, with a way back; a
   clean-up of folders that are gone, one at a time, showing what is kept about
-  each before you choose what to delete; the docs of every project; backups.
+  each before you choose what to delete; backups.
 - **Claude can use it too.** Over MCP a session can search and read your
   notes, todos and past sessions, and add its own ([below](#claude-using-sijil-mcp)).
 - **AI on request**, off until you switch it on: titles, todos from a
@@ -78,14 +84,14 @@ Around them:
 |---|---|
 | ![Sessions](assets/screenshots/sessions-light.png) | ![Search](assets/screenshots/search-light.png) |
 | **Sessions**: every turn of a project, with the commands Claude ran | **Search**: a project, a command, or words from anything |
-| ![Notes](assets/screenshots/notes-light.png) | ![Dashboard](assets/screenshots/dashboard-light.png) |
-| **Notes**: text or Markdown, in a real editor | **Dashboard**: what is open now, this week against the last |
+| ![Notes](assets/screenshots/notes-light.png) | ![Home](assets/screenshots/home-light.png) |
+| **Notes**: text or Markdown, in a real editor | **Home**: what needs you, what runs, where you left off |
 | ![Claude Code's settings](assets/screenshots/claude-settings-light.png) | ![Clean up](assets/screenshots/cleanup-light.png) |
 | **Claude Code's settings**, each in plain words | **Clean up** folders that are gone, one part at a time |
 
 In the dark theme: [Sessions](assets/screenshots/sessions-dark.png) ·
 [Search](assets/screenshots/search-dark.png) · [Notes](assets/screenshots/notes-dark.png) ·
-[Dashboard](assets/screenshots/dashboard-dark.png) ·
+[Home](assets/screenshots/home-dark.png) ·
 [Claude Code's settings](assets/screenshots/claude-settings-dark.png) ·
 [Clean up](assets/screenshots/cleanup-dark.png). The pictures come from a made-up
 notebook (`tools/demo_notebook.py`).
@@ -154,9 +160,8 @@ General): SijilMCP never opens the notebook itself, it asks the running Sijil.
 | `N` | a new note (on Todos, a todo) |
 | `E` | edit the open note; `Esc` to read it again |
 | `↑` `↓` `←` `→` | walk the list on Notes, Docs and Scratchpad |
-| `R` | read this project's new sessions |
-| `D` | the Dashboard of this project |
-| `M` | docs and memory of every project |
+| `R` | read this project's new sessions now |
+| `D` | Home; in a project, its own numbers |
 | `Ctrl` `Shift` `N` | this project in a window of its own |
 | `Ctrl` `B` | fold the sidebar |
 

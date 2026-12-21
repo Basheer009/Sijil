@@ -15,7 +15,7 @@
 // the server's own pid), then drives a headless Chromium:
 //
 //   assets/screenshots/<screen>-<light|dark>.png   1440x900
-//     sessions, search, notes, dashboard, claude-settings, cleanup
+//     sessions, search, notes, home, claude-settings, cleanup
 //   assets/sijil.gif                               ~12 s, 1100 px wide (ffmpeg)
 //
 // Needs: uv, Node, the frontend built (`cd frontend && npm run build`), and
@@ -180,8 +180,8 @@ const SHOTS = {
     await page.evaluate(n => window.__sijil.openItem('note', { id: n.id, project_id: n.project_id }), note);
     await page.waitForTimeout(900);
   },
-  async dashboard(page) {
-    await page.evaluate(() => window.__sijil.act('openDashboard', 'all'));
+  async home(page) {
+    await page.evaluate(() => window.__sijil.act('openHome', 'home'));
     await page.waitForTimeout(1500);
   },
   async 'claude-settings'(page) {
@@ -244,7 +244,7 @@ async function gif(browser, url) {
   await context.addInitScript(CURSOR);
   const page = await context.newPage();
   await boot(page, url, 'dark');
-  await page.evaluate(() => window.__sijil.act('openDashboard', 'all'));
+  await page.evaluate(() => window.__sijil.act('openHome', 'home'));
   await page.mouse.move(640, 430);
   await page.waitForTimeout(900);
 
@@ -269,7 +269,7 @@ async function gif(browser, url) {
   }
   async function click(locator) { await glide(locator); await page.mouse.click(at.x, at.y); }
 
-  await page.waitForTimeout(900);                                           // the Dashboard
+  await page.waitForTimeout(900);                                           // Home
   await click(page.locator('.rail-row', { hasText: 'tidepool' }).first());   // a project's Sessions
   await page.waitForSelector('.steps-bar');
   await page.waitForTimeout(1000);
