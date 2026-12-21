@@ -550,8 +550,14 @@ def session_of(source_key: str) -> str:
 _PICTURE_LINE = re.compile(r"^\s*\[Image[ :#][^\]]*\]\s*")
 
 
+_SUMMARY = "This session is being continued from a previous conversation"
+
+
 def _said(prompt: str, limit: int = 200) -> str:
-    """The first line of a prompt the user typed, past a picture's marks."""
+    """The first line of a prompt the user typed, past a picture's marks -
+    or nothing, for the summary Claude Code writes after a compaction."""
+    if prompt.lstrip().startswith(_SUMMARY):
+        return ""
     for line in prompt.splitlines():
         line = _PICTURE_LINE.sub("", line).strip()
         if line:
@@ -2740,16 +2746,21 @@ class Database:
             WHERE p.archived = 0 AND r.occurred_at >= ?
             GROUP BY p.id ORDER BY last_at DESC LIMIT ?""", [since, int(limit)])
         for row in rows:
-            last = self._one("""
+            # The last turn the user asked something in: a turn opened by
+            # Claude Code's own summary, after a compaction, is passed over.
+            turns = self._all("""
                 SELECT r.id, r.prompt, r.occurred_at, r.source_key, r.session
                 FROM responses r WHERE r.project_id = ?
-                ORDER BY r.occurred_at DESC LIMIT 1""", (row["id"],)) or {}
+                ORDER BY r.occurred_at DESC LIMIT 6""", (row["id"],))
+            said = next((t for t in turns if _said(str(t.get("prompt") or ""))), {})
+            # The session is the newest turn's all the same: Resume goes there.
+            last = turns[0] if turns else {}
             key = str(last.get("source_key") or "")
             sid = key.split(":")[1] if key.startswith("claude:") and key.count(":") >= 2 else ""
             known = self._one("SELECT title FROM claude_sessions WHERE session_id = ?", (sid,)) if sid else None
             row.update({
                 "response_id": last.get("id"),
-                "prompt": _said(str(last.get("prompt") or "")),
+                "prompt": _said(str(said.get("prompt") or "")),
                 "session_id": sid,
                 "session_title": str((known or {}).get("title") or last.get("session") or ""),
                 "todos_open": int(self._scalar(
