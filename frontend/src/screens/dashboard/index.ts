@@ -1,19 +1,24 @@
-/* The Dashboard: a read-only page over every project, General or one. A view
- * of its own with its own head (`bare`). See CONTRIBUTING.md. */
+/* A project's numbers and charts (3.18): its first tab, an icon with no
+ * word - the Dashboard's place picker went, and General, which is no
+ * project, has none. Every project's charts are Home's Activity. */
 
-import { registerView } from '$lib/registry';
+import { registerTab } from '$lib/registry';
 import { app } from '$lib/app.svelte';
 import DashboardView from './DashboardView.svelte';
 import { dashboard } from './store.svelte';
 
-registerView({ key: 'dashboard', bare: true, component: DashboardView });
+registerTab({
+  key: 'dash', order: 5, icon: 'dashboard', label: '', hint: 'This project at a glance  (D)',
+  visible: pid => pid !== 0,
+  noSearch: true,
+  component: DashboardView,
+  load: () => dashboard.show(app.pid),
+});
 
-// `place`: 'all', a project id, 0 for General, or null for the one shown last.
-app.provide('openDashboard', (place: string | number | null = null) => dashboard.open(place));
-
-// A sync that filed something while the page is up: the numbers follow.
+// A sync that filed something while the numbers are up: they follow.
 app.syncHooks.push((result: any) => {
-  if (app.view === 'dashboard' && !dashboard.loading && (result.created || result.updated || result.images)) {
+  const showing = (app.view === 'place' && app.tab === 'dash') || (app.view === 'home' && dashboard.all);
+  if (showing && !dashboard.loading && (result.created || result.updated || result.images)) {
     dashboard.load({ quiet: true });
   }
 });

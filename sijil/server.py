@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
-from . import children, claudeapi, claudecli, commands, mcpapi, updates
+from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, updates
 from .config import COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
 from .db import Database, clean_text, first_line, hide_entries, slugify, words_hidden
 
@@ -1480,6 +1480,20 @@ def create_app(
         if place != "all":
             live = [s for s in live if s["project_id"] == _owner(place)]
         return {**data, "pad": len(pad), "live": live}
+
+    # ── Home (3.18) ─────────────────────────────────────────────────────────
+    @app.get("/api/home")
+    def home() -> dict[str, Any]:
+        """Home, less the sessions open now (the page has them from its
+        poll): where to pick up, each project with its folder and what git
+        says of it, and the open todos."""
+        pickup = db.pickup()
+        for row in pickup:
+            folder = command_folder(row["id"])
+            here = folder != str(Path.home()) and Path(folder).is_dir()
+            row["folder"] = folder if here else ""
+            row["uncommitted"] = gitstate.uncommitted(folder) if here else None
+        return {"pickup": pickup, "todos": db.home_todos()}
 
     def live_sessions() -> list[dict[str, Any]]:
         """The Claude sessions open now, each with the project its folder

@@ -39,6 +39,9 @@ export interface TabDef {
   newItem?: () => unknown;
   /** Show the reading-width control in the header for this tab. */
   widthControl?: boolean;
+  /** Nothing to search: the header's box steps aside (3.18, a project's
+   *  numbers). */
+  noSearch?: boolean;
   /** Where the search box is among the hits it steps through (Enter, F3),
    *  for the "3/17" beside it - or null when this tab does not step. */
   hits?: () => { pos: number; count: number } | null;

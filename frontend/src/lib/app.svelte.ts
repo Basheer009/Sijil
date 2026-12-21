@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
   tab_by_place: {}, place_overrides: {}, search_history: [],
 } as unknown as Settings;
 
-export type View = 'place' | 'dashboard' | 'tools';
+export type View = 'place' | 'home' | 'tools';
 
 /** What a Claude Code session wrote through SijilMCP (3.11). */
 export interface OutsideChange { kind: 'note' | 'todo' | 'sync'; action: 'added' | 'appended' | 'done' | 'reopened';
@@ -210,7 +210,9 @@ class App {
         }
         if ((data.news?.length || migrated) && sheets.has('news')) this.openSheet('news');
       }
-      if (!this.focused && URL_PARAMS.get('tab') === 'dashboard') await this.act('openDashboard');
+      // Sijil opens where it was left (3.18) - Home too, which is no place.
+      if (!this.focused && (URL_PARAMS.get('tab') === 'home' || (!URL_PARAMS.get('tab') && this.settings.last_tab === 'home'))) await this.act('openHome');
+      else if (!this.focused && URL_PARAMS.get('tab') === 'dashboard') await this.act('openDashboard');
       if (URL_PARAMS.get('open')) {
         await this.openFromParams({ open: URL_PARAMS.get('open') || '', q: URL_PARAMS.get('q') || '' });
       }
@@ -415,7 +417,7 @@ class App {
     this.rememberPlace();
   }
 
-  /** Into a view of its own - the Dashboard. */
+  /** Into a view of its own - Home, Tools. */
   async setView(view: View) {
     if (view === this.view) return;
     await this.leave();
@@ -530,6 +532,7 @@ class App {
    *  kind, id, project) and search for `q` in it. */
   async openFromParams({ open = '', q = '', tab = '' }: { open?: string; q?: string; tab?: string } = {}) {
     const [kind, id, pid] = String(open || '').split(':');
+    if (tab === 'home') return this.act('openHome');
     if (tab === 'dashboard') return this.act('openDashboard');
     if (kind && Number(id)) {
       await this.revealItem({ kind, id: Number(id), project_id: Number(pid) || 0 }, q);

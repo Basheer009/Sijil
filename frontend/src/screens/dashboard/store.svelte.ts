@@ -1,15 +1,14 @@
-/* The Dashboard: every project at a glance, or one - what moved this week,
- * what is waiting, and where to pick up. A view of its own, not
- * a place: it belongs to all of them. Read-only; every row opens
- * the thing it names. */
+/* The charts and counts: Home's *Activity* (every project, 3.18) and a
+ * project's own first tab, the icon one (3.18; until then one Dashboard with
+ * a place picker, where General passed for a project). Read-only; every row
+ * opens the thing it names. */
 
 import { app } from '$lib/app.svelte';
 import { GET } from '$lib/api';
 import { dayKey } from '$lib/render';
 import { fmtNum } from '$lib/format';
 
-/** `all`, `0` (General) or a project id - as a string, like the picker's
- *  values. */
+/** `all`, or a project id - as a string. */
 export type DashPlace = string;
 
 interface Trend { text: string; dir: number }
@@ -33,20 +32,13 @@ class Dashboard {
   get all() { return this.place === 'all'; }
   get title() { return this.all ? 'Every project' : app.placeName(Number(this.place)); }
 
-  /** Open it. `place` is 'all', a project id, 0 for General - or nothing,
-   *  for the one shown last ('all' the first time), which is what the rail's
-   *  Dashboard row means. */
-  async open(place: string | number | null = null) {
-    // A project's window has its own project's dashboard; every other one is
-    // the main window's.
-    if (app.focused && String(place ?? app.focusPid) !== String(app.focusPid)) {
-      return app.openWindow(null, { tab: 'dashboard' });
-    }
-    if (place !== null && place !== undefined) this.place = String(place);
-    else if (app.focused) this.place = String(app.focusPid);
-    await app.setView('dashboard');
-    await this.load();
-    return undefined;
+  /** Show `place` ('all' or a project id): what was on screen for another
+   *  place goes at once. */
+  show(place: string | number) {
+    const next = String(place);
+    if (next !== this.place) this.data = null;
+    this.place = next;
+    return this.load();
   }
 
   /** Read the page. Opened, refreshed or moved to another place it shows
@@ -76,11 +68,6 @@ class Dashboard {
   private ticket = 0;
   /** The load is waiting for a sync to finish. */
   slow = $state(false);
-
-  setPlace(value: string) {
-    this.place = String(value);
-    this.load();
-  }
 
   /** The Claude sessions open now (3.6) come with the page, and are asked
    *  again every few seconds while it is on screen - busy and idle change

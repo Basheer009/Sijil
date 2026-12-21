@@ -547,6 +547,18 @@ def session_of(source_key: str) -> str:
     return parts[1] if len(parts) >= 3 and parts[0] == "claude" else ""
 
 
+_PICTURE_LINE = re.compile(r"^\s*\[Image[ :#][^\]]*\]\s*")
+
+
+def _said(prompt: str, limit: int = 200) -> str:
+    """The first line of a prompt the user typed, past a picture's marks."""
+    for line in prompt.splitlines():
+        line = _PICTURE_LINE.sub("", line).strip()
+        if line:
+            return first_line(line, limit)
+    return ""
+
+
 def first_line(body: str, limit: int = 96) -> str:
     """First meaningful line of a text, trimmed to something list-sized.
 
@@ -2706,6 +2718,50 @@ class Database:
                 "projects": projects, "todos": todos, "notes": notes,
                 "media": media, "top_commands": self.top_commands(place, everywhere, hide=hide),
                 "models": self.top_models(place, everywhere, since)}
+
+    # ── Home (3.18) ─────────────────────────────────────────────────────────
+    def pickup(self, days: int = 14, limit: int = 6) -> list[dict[str, Any]]:
+        """Home's *Pick up where you left off*: the projects worked in lately,
+        the latest first, each with its last turn - what was asked, when, in
+        which session - and its open todos. The folder and what git says of
+        it are the server's to add."""
+        since = time.time() - days * 86400
+        rows = self._all("""
+            SELECT p.id, p.name, p.color, MAX(r.occurred_at) AS last_at
+            FROM responses r JOIN projects p ON p.id = r.project_id
+            WHERE p.archived = 0 AND r.occurred_at >= ?
+            GROUP BY p.id ORDER BY last_at DESC LIMIT ?""", [since, int(limit)])
+        for row in rows:
+            last = self._one("""
+                SELECT r.id, r.prompt, r.occurred_at, r.source_key, r.session
+                FROM responses r WHERE r.project_id = ?
+                ORDER BY r.occurred_at DESC LIMIT 1""", (row["id"],)) or {}
+            key = str(last.get("source_key") or "")
+            sid = key.split(":")[1] if key.startswith("claude:") and key.count(":") >= 2 else ""
+            known = self._one("SELECT title FROM claude_sessions WHERE session_id = ?", (sid,)) if sid else None
+            row.update({
+                "response_id": last.get("id"),
+                "prompt": _said(str(last.get("prompt") or "")),
+                "session_id": sid,
+                "session_title": str((known or {}).get("title") or last.get("session") or ""),
+                "todos_open": int(self._scalar(
+                    "SELECT COUNT(*) FROM todos WHERE project_id = ? AND done = 0", (row["id"],))),
+            })
+        return rows
+
+    def home_todos(self, limit: int = 8) -> dict[str, Any]:
+        """Home's *Todos*: the open ones everywhere, newest first, and how many
+        there are."""
+        items = self._all("""
+            SELECT t.id, t.project_id, t.text, t.created_at,
+                   p.name AS project_name, p.color AS project_color
+            FROM todos t LEFT JOIN projects p ON p.id = t.project_id
+            WHERE t.done = 0 AND (p.id IS NULL OR p.archived = 0)
+            ORDER BY t.created_at DESC, t.id DESC LIMIT ?""", [int(limit)])
+        total = int(self._scalar("""
+            SELECT COUNT(*) FROM todos t LEFT JOIN projects p ON p.id = t.project_id
+            WHERE t.done = 0 AND (p.id IS NULL OR p.archived = 0)"""))
+        return {"items": items, "total": total}
 
     def top_models(self, project_id: Optional[int], everywhere: bool, since: float,
                    limit: int = 8) -> list[dict[str, Any]]:

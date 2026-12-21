@@ -108,6 +108,8 @@
     return `${open.length} Claude sessions are open here:${nl}${open.map(x => `  ${x.name || 'a session'} - ${liveWord(x)}`).join(nl)}${nl}`;
   }
   const away = (pid: number) => app.openPlaces.includes(pid);
+  /** Sessions waiting on a question to the user, everywhere: Home's mark. */
+  const asking = $derived(app.live.filter(x => x.status === 'waiting').length);
 </script>
 
 {#if !app.focused}
@@ -131,10 +133,11 @@
       </div>
 
       <nav class="px-3 pt-3">
-        <button class="rail-row mb-0.5" class:is-active={app.view === 'dashboard'} style="--c: var(--c-tan)"
-                onclick={() => app.act('openDashboard')} title="Every project at a glance  (D)">
-          <Icon name="dashboard" size={15} class="text-accent" />
-          <span>Dashboard</span>
+        <button class="rail-row mb-0.5" class:is-active={app.view === 'home'} style="--c: var(--c-tan)"
+                onclick={() => app.act('openHome')} title="What needs you, what is running, where you left off  (D)">
+          <Icon name="home" size={15} class="text-accent" />
+          <span>Home</span>
+          {#if asking}<span class="rail-live is-asks" title="{asking} Claude session{asking === 1 ? '' : 's'} waiting for you">{asking} need{asking === 1 ? 's' : ''} you</span>{/if}
         </button>
         <button class="rail-row" class:is-active={isHere(0)} class:is-away={away(0)} style="--c: var(--c-sky)"
                 onclick={e => openPlace(0, e)} onauxclick={e => middle(0, e)}
@@ -233,22 +236,27 @@
         {/if}
       </div>
 
-      <div class="border-t border-line px-3 py-2.5">
-        <button class="rail-row h-8!" onclick={() => app.syncSessions()} title="Read new responses from ~/.claude/projects">
-          <Icon name="refresh" size={15} class={app.syncSpins ? 'animate-spin' : ''} />
-          <span>{app.syncSpins ? 'Syncing…' : 'Sync'}</span>
-          {#if app.lastSync && !app.syncSpins}<span class="rail-count">{fmtDate(app.lastSync)}</span>{/if}
-        </button>
+      <!-- The foot: one row of icons (3.18; rows with words in 3.17 - the
+           user found the line of icons better). Each says itself on hover. -->
+      <div class="border-t border-line px-3 py-2">
         {#if app.update.version}
-          <button class="rail-row h-8! text-accent!" onclick={() => app.act('openTool', 'updates')} title="A newer version of Sijil">
+          <button class="rail-row h-8! text-accent! mb-1" onclick={() => app.act('openTool', 'updates')} title="A newer version of Sijil">
             <Icon name="download" size={15} /><span class="text-[12.5px]">Sijil {app.update.version} is out</span>
           </button>
         {/if}
-        <button class="rail-row h-8!" class:is-active={app.view === 'tools'} style="--c: var(--c-tan)" onclick={() => app.act('openTool')}
-                title="Folders, docs of every project, clean up, backups">
-          <Icon name="wand" size={15} /><span>Tools</span>
-        </button>
-        <button class="rail-row h-8!" onclick={() => app.openSheet('settings')}><Icon name="settings" size={15} /><span>Settings</span></button>
+        <div class="flex items-center gap-1">
+          <button class="icon-btn" onclick={() => app.syncSessions()}
+                  title={`Sync: read new turns from Claude now${app.lastSync ? ` - last ${fmtDate(app.lastSync)}` : ''}${app.settings.live_sync ? '. Live sync does it every 30 seconds' : ''}  (R)`}>
+            <Icon name="refresh" size={16} class={app.syncSpins ? 'animate-spin' : ''} />
+          </button>
+          <button class="icon-btn strip-btn" class:is-active={app.view === 'tools'} style="--c: var(--c-tan)" onclick={() => app.act('openTool')}
+                  title="Tools: folders, clean up, what changed, backups, updates">
+            <Icon name="wand" size={16} />
+          </button>
+          <button class="icon-btn" onclick={() => app.openSheet('settings')} title="Settings"><Icon name="settings" size={16} /></button>
+          <span class="flex-1"></span>
+          {#if app.syncSpins}<span class="text-[11px] text-ink-4">Syncing…</span>{/if}
+        </div>
       </div>
     </div>
   {:else}
@@ -258,8 +266,9 @@
         <img src="/app/icon.png" alt="" class="app-mark w-8 h-8" draggable="false">
       </button>
       <button class="icon-btn" title="Search or jump to  (Ctrl+K)" onclick={() => app.openSheet('search')}><Icon name="search" size={16} /></button>
-      <button class="icon-btn strip-btn" class:is-active={app.view === 'dashboard'} style="--c: var(--c-tan)" title="Dashboard  (D)" onclick={() => app.act('openDashboard')}>
-        <Icon name="dashboard" size={16} class="text-accent" />
+      <button class="icon-btn strip-btn" class:is-active={app.view === 'home'} style="--c: var(--c-tan)"
+              title={asking ? `Home - ${asking} waiting for you  (D)` : 'Home  (D)'} onclick={() => app.act('openHome')}>
+        <Icon name="home" size={16} class={asking ? 'text-tone-amber' : 'text-accent'} />
       </button>
       <button class="icon-btn strip-btn" class:is-active={isHere(0)} style="--c: var(--c-sky)" title="General" onclick={() => app.go(0)}>
         <Icon name="globe" size={16} class="text-tone-sky" />

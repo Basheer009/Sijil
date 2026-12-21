@@ -76,8 +76,9 @@
       ...(app.focused
         ? [{ label: 'Open the main window', icon: 'window', run: () => app.openWindow(null) }]
         : [{ label: `Open ${app.placeName(here)} in a new window`, hint: 'Ctrl+Shift+N', icon: 'newWindow', run: () => app.openWindow(here) }]),
-      ...(place ? offered('openDashboard', { label: `Dashboard of ${app.placeName(here)}`, hint: 'D', icon: 'dashboard', run: () => app.act('openDashboard', here) }) : []),
-      ...(app.focused || app.view === 'dashboard' ? [] : offered('openDashboard', { label: 'Dashboard of every project', icon: 'dashboard', run: () => app.act('openDashboard', 'all') })),
+      ...(place && here ? [{ label: `${app.placeName(here)} at a glance`, hint: 'D', icon: 'dashboard', names: 'dashboard numbers charts', run: () => app.go(here, 'dash') }] : []),
+      ...(app.focused ? [] : offered('openHome', { label: 'Home', hint: 'D', icon: 'home', names: 'dashboard needs running pick up', run: () => app.act('openHome', 'home') })),
+      ...(app.focused ? [] : offered('openHome', { label: 'Activity of every project', icon: 'dashboard', names: 'dashboard charts', run: () => app.act('openHome', 'activity') })),
       ...offered('newCommand', { label: 'New command', icon: 'terminal', run: () => app.act('newCommand') }),
       ...offered('pasteImage', { label: 'Add the image on the clipboard to Media', icon: 'image', names: 'picture paste', run: () => app.act('pasteImage') }),
       ...offered('addImageFiles', { label: 'Add images to Media…', icon: 'image', names: 'pictures', run: () => app.act('addImageFiles') }),

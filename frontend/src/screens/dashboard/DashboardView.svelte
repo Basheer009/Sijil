@@ -1,8 +1,9 @@
 <!--
-  The Dashboard: a read-only page of counts and charts over every project,
-  General, or one. It draws its own head - there is no search box here and
-  no tabs. The charts are plain HTML bars: one series each, in the accent,
-  so nothing needs a legend; a bar's numbers show on hover.
+  Counts and charts: Home's Activity over every project, or one project's
+  first tab (3.18). The page around it draws the head. The charts are plain
+  HTML bars: one series each, in the accent, so nothing needs a legend; a
+  bar's numbers show on hover. Every project at once leaves out what Home
+  itself shows - the sessions open now and the open todos.
 -->
 <script lang="ts">
   import { liveSentence, liveWord } from '$lib/live';
@@ -46,29 +47,6 @@
   }
 </script>
 
-<div class="h-[68px] px-7 flex items-center gap-3 border-b border-line bg-surface-0 shrink-0">
-  <Icon name="dashboard" size={20} class="text-accent" />
-  <div class="min-w-0">
-    <div class="font-display text-[20px] font-bold leading-tight truncate">{dash.title}</div>
-    <div class="text-[11.5px] text-ink-4">{dash.all ? `${app.projects.length} projects and General` : 'One place'}</div>
-  </div>
-  <span class="flex-1"></span>
-  <label class="flex items-center gap-2 text-[12px] text-ink-3">Show
-    <select class="field w-auto! min-h-[30px]! h-[30px]! py-0! text-[12.5px]!"
-            bind:value={() => dash.place, v => dash.setPlace(v)}>
-      <option value="all">Every project</option>
-      <option value="0">General</option>
-      {#each app.projects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
-    </select>
-  </label>
-  <button class="icon-btn" onclick={() => dash.load()} title="Refresh">
-    <Icon name="refresh" size={15} class={dash.loading ? 'animate-spin' : ''} />
-  </button>
-  {#if !dash.all}
-    <button class="btn btn-sm" onclick={() => app.go(Number(dash.place))}><Icon name="arrowRight" size={13} />Open it</button>
-  {/if}
-</div>
-
 <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">
   {#if dash.loading}
     <!-- Never the last numbers while the new ones are read (3.14): a page of
@@ -109,19 +87,19 @@
           <span class="flex-1"></span>
           {#if dash.all}
             <span class="text-[11.5px] text-ink-4">Each project's Scratchpad tab has its own.</span>
-          {:else if dash.place !== '0'}
+          {:else}
             <button class="btn btn-sm" onclick={() => app.go(Number(dash.place), 'pad')}>Open Scratchpad</button>
           {/if}
         </div>
       {/if}
 
-      {#if dash.place !== '0'}
+      {#if !dash.all}
         <!-- the Claude sessions open now (3.6), from Claude Code's own
              per-process files; tooling sessions left out -->
         <div class="dash-card">
           <div class="dash-head">
             <span>Open now</span>
-            <span class="dash-hint">Claude sessions running {dash.all ? 'on this machine' : 'here'} · {live.filter(s => s.status === 'busy').length} working</span>
+            <span class="dash-hint">Claude sessions running here · {live.filter(s => s.status === 'busy').length} working</span>
           </div>
           <div class="flex flex-col gap-0.5 dash-scroll thin-scroll">
             {#each live as s (s.pid)}
@@ -144,7 +122,7 @@
                         onclick={() => app.copyText(s.name, 'Name copied.')}><Icon name="copy" size={13} /></button>
               </div>
             {/each}
-            {#if !live.length}<div class="dash-empty">No Claude session is open {dash.all ? 'right now' : 'in this project'}.</div>{/if}
+            {#if !live.length}<div class="dash-empty">No Claude session is open in this project.</div>{/if}
           </div>
         </div>
       {/if}
@@ -192,7 +170,7 @@
       <div class="dash-row">
         {#if dash.all}
           <!-- projects this week -->
-          <div class="dash-card">
+          <div class="dash-card dash-full">
             <div class="dash-head"><span>Projects this week</span><span class="dash-hint">responses · open todos</span></div>
             <div class="flex flex-col gap-0.5">
               {#each dash.projects as p (p.id)}
@@ -211,17 +189,13 @@
           </div>
         {/if}
 
-        <!-- open todos, by place -->
-        <div class="dash-card" class:dash-full={!dash.all} class:dash-wide={dash.all}>
+        <!-- open todos: Home lists every place's -->
+        {#if !dash.all}
+        <div class="dash-card dash-full">
           <div class="dash-head"><span>Open todos</span><span class="dash-hint tabular-nums">{fmtNum(data.totals.todos_open)}</span></div>
           <div class="flex flex-col gap-3 dash-scroll thin-scroll">
             {#each dash.todoGroups as g (g.key)}
               <div>
-                {#if dash.all}
-                  <button class="dash-group" style:--c="var(--c-{g.color})" onclick={() => app.go(g.key, 'todos')}>
-                    <span class="dot"></span><span>{g.name}</span><span class="text-ink-4 tabular-nums">{g.items.length}</span>
-                  </button>
-                {/if}
                 {#each g.items.slice(0, 6) as t (t.id)}
                   <button class="dash-item" onclick={() => app.openItem('todo', t)}>
                     <span class="todo-check w-[14px]! h-[14px]! shrink-0"></span>
@@ -239,6 +213,7 @@
             {#if !dash.todoGroups.length}<div class="dash-empty">Nothing open.</div>{/if}
           </div>
         </div>
+        {/if}
       </div>
 
       <div class="dash-row">
@@ -297,7 +272,7 @@
                 <span class="tabular-nums text-[12px] font-semibold text-ink-2 w-10 text-end shrink-0" title="Times run">{fmtNum(c.n)}×</span>
                 <span class="dash-cmd-tools flex items-center shrink-0">
                   <button class="icon-btn icon-btn-sm" title="Copy" onclick={() => app.copyText(c.body)}><Icon name="copy" size={13} /></button>
-                  {#if !dash.all && dash.place !== '0' && app.has('saveCommand')}
+                  {#if !dash.all && app.has('saveCommand')}
                     <button class="icon-btn icon-btn-sm" title="Save to Commands - under From sessions" onclick={() => saveCommand(c)}><Icon name="terminal" size={13} /></button>
                   {/if}
                 </span>

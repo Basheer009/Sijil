@@ -91,7 +91,7 @@
   function openLive() {
     const one = live.length === 1 ? live[0] : null;
     if (one?.turns && app.has('showSession')) return app.act('showSession', one.project_id, one.session_id);
-    return app.act('openDashboard', app.pid);
+    return app.setTab('dash');
   }
 </script>
 
@@ -187,7 +187,7 @@
           {@const n = t.count?.()}
           <button class="tab" class:is-active={app.tab === t.key} onclick={() => app.setTab(t.key)} title="{text(t.hint)}  ({i + 1})">
             <Icon name={text(t.icon)} size={15} />
-            <span>{text(t.label)}</span>
+            {#if text(t.label)}<span>{text(t.label)}</span>{/if}
             {#if n}<span class="tab-count">{typeof n === 'number' ? fmtNum(n) : n}</span>{/if}
           </button>
         {/each}
@@ -200,7 +200,7 @@
         <Icon name="width" size={16} />
       </button>
     {/if}
-    <div class="relative w-[260px] min-w-[170px] mb-2 shrink-[8]">
+    <div class="relative w-[260px] min-w-[170px] mb-2 shrink-[8]" class:invisible={app.view === 'place' && !!app.tabDef?.noSearch}>
       <Icon name="search" size={14} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-4 pointer-events-none" />
       <input bind:this={app.searchEl} type="search" bind:value={app.q} oninput={onInput} onkeydown={onSearchKey}
              placeholder={app.searchPlaceholder} class="field h-8! min-h-[32px]! pl-8! pr-20! text-[12.5px]!"

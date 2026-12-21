@@ -83,7 +83,12 @@ export function onKey(e: KeyboardEvent) {
     if (def?.newItem) def.newItem(); else app.act('newNote');
   }
   else if (key === 'r') { e.preventDefault(); app.refreshHere(); }
-  else if (key === 'd') { e.preventDefault(); app.act('openDashboard', app.focused || app.view === 'place' ? app.pid : null); }
+  // D: a project's own numbers (its first tab, 3.18); anywhere else, Home.
+  else if (key === 'd') {
+    e.preventDefault();
+    if (app.view === 'place' && app.pid) app.setTab('dash');
+    else app.act('openHome');
+  }
   else if (/^[1-9]$/.test(e.key)) {
     const tab = app.tabs[Number(e.key) - 1];
     if (tab) { e.preventDefault(); app.setTab(tab.key); }

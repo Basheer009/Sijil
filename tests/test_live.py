@@ -33,3 +33,27 @@ def test_a_permission_question_is_waiting_not_idle(sandbox):
 def test_a_waiting_for_left_over_on_a_busy_session_is_not_read(sandbox):
     _session_file(sandbox, "d", "busy", waitingFor="permission prompt")
     assert sessions.live_sessions()[0]["waiting_for"] == ""
+
+
+def test_home_says_where_to_pick_up(client, sandbox):
+    from datetime import datetime, timezone
+
+    from fakeclaude import answer, write_session
+
+    folder = sandbox.work / "lantern"
+    folder.mkdir()
+    write_session(sandbox.claude, folder, [
+        ("[Image #1] Why does the lamp flicker?", answer("the lamp")),
+        ("Fix the wick next", answer("the wick")),
+    ], session_id="11111111-2222-3333-4444-555555555555", start=datetime.now(timezone.utc))
+    client.post("/api/sessions/sync", json={})
+    pid = client.get("/api/projects").json()[0]["id"]
+    client.post("/api/todos", json={"project_id": pid, "text": "Buy oil"})
+
+    home = client.get("/api/home").json()
+    [pick] = home["pickup"]
+    assert pick["name"] == "lantern" and pick["prompt"] == "Fix the wick next"
+    assert pick["session_id"] == "11111111-2222-3333-4444-555555555555"
+    assert pick["todos_open"] == 1
+    assert pick["uncommitted"] is None          # not a git repository
+    assert home["todos"]["total"] == 1 and home["todos"]["items"][0]["text"] == "Buy oil"
