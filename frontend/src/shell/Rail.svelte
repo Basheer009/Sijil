@@ -57,6 +57,8 @@
     ];
   });
 
+  const openNow = $derived(sections.find(s => s.key === 'open'));
+
   /* Dragging a project onto a group: `text/sijil-project` only, so a
    * file from Explorer never lands here. `dropOn` is the
    * group under the pointer, 0 for "no group". */
@@ -112,6 +114,92 @@
   const asking = $derived(app.live.filter(x => x.status === 'waiting').length);
 </script>
 
+{#snippet badges(sec: Section)}
+  {#each sec.shown as p (p.id)}
+    {@const open = app.liveIn(p.id)}
+    <button class="rail-badge" class:is-active={isHere(p.id)} class:is-away={away(p.id)} class:is-live={open.length > 0}
+            class:is-busy={mostUrgent(open) === 'busy'} class:is-asks={mostUrgent(open) === 'asks'} style="--c: var(--c-{p.color})"
+            title="{liveWords(open)}{p.name}{sec.group ? ` · ${sec.label}` : ''} - Ctrl+click opens it in a new window" onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}>
+      {initials(p.name)}
+    </button>
+  {/each}
+{/snippet}
+
+{#snippet section(sec: Section)}
+  {#if sec.group}
+    {@const g = sec.group}
+    <div class="group relative mt-2" role="group" aria-label={g.name}
+         ondragover={e => over(e, g.id)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, g.id)}>
+      {#if app.groupDraft?.id === g.id}
+        <input class="field h-7! min-h-[28px]! text-[12.5px]!" value={app.groupDraft.name} use:autofocus={'select'}
+               onkeydown={draftKey} onblur={e => app.saveGroupDraft(e.currentTarget.value)}>
+      {:else}
+        <button class="rail-head" class:is-drop={dropOn === g.id} onclick={() => app.foldGroup(g.id)}
+                ondblclick={() => app.startRenameGroup(g)}
+                oncontextmenu={e => app.openContextMenu('rail-group', e, g)}
+                title="{sec.folded ? 'Open' : 'Fold'} {g.name} - drag a project here to add it">
+          <Icon name="chevronRight" size={11} stroke={2.4} class="fold-chev {sec.folded ? '' : 'is-open'}" />
+          <span class="truncate">{g.name}</span>
+          <span class="rail-count group-hover:invisible">{sec.items.length || ''}</span>
+        </button>
+        <button data-menu title="Group…" class="icon-btn w-6! h-6! absolute right-1 top-[2px] hidden group-hover:grid"
+                onclick={e => { e.stopPropagation(); app.openMenu('rail-group', e, g); }}>
+          <Icon name="more" size={13} />
+        </button>
+      {/if}
+    </div>
+    {#if !sec.folded && !sec.items.length}
+      <div class="group-empty" class:is-drop={dropOn === g.id} role="note"
+           ondragover={e => over(e, g.id)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, g.id)}>
+        Drag a project here
+      </div>
+    {/if}
+  {:else}
+    {@const last = sec.key === 'rest'}
+    <div class="flex items-center mt-3" role="group" aria-label={sec.label}
+         ondragover={e => over(e, 0)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, 0)}>
+      {#if sec.toggle}
+        <button class="rail-head" aria-expanded={!sec.folded} onclick={sec.toggle}
+                title={sec.folded ? 'Show the projects quiet for a week or more' : 'Fold them away'}>
+          <Icon name="chevronRight" size={11} stroke={2.4} class="fold-chev {sec.folded ? '' : 'is-open'}" />
+          <span class="truncate">{sec.label}</span>
+          <span class="rail-count">{sec.items.length}</span>
+        </button>
+      {:else}
+        <div class="rail-head" class:is-drop={dropOn === 0}>
+          <span class="truncate">{sec.label}</span>
+          {#if !last}<span class="rail-count">{sec.items.length}</span>{/if}
+        </div>
+      {/if}
+      {#if last}
+        {#if app.groupsOn}
+          <button class="icon-btn icon-btn-sm" title="New group of projects" onclick={() => app.startGroup()}><Icon name="layers" size={14} /></button>
+        {/if}
+      {/if}
+    </div>
+  {/if}
+  {#each sec.shown as p (p.id)}
+    {@const open = app.liveIn(p.id)}
+    <div class:in-group={!!sec.group} draggable={app.groupsOn ? 'true' : 'false'} role="listitem"
+         ondragstart={e => dragStart(e, p)} ondragend={() => (dropOn = null)}
+         ondragover={e => over(e, sec.group?.id ?? 0)} ondrop={e => drop(e, sec.group?.id ?? 0)}>
+      <button class="rail-row" class:is-active={isHere(p.id)} class:is-away={away(p.id)}
+              style="--c: var(--c-{p.color})"
+              onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}
+              oncontextmenu={e => app.openContextMenu('project', e, p)}
+              title={liveWords(open) + (away(p.id) ? `${p.name} is open in its own window - click to switch to it` : `${p.description || p.name} - Ctrl+click opens it in a new window`)}>
+        <span class="dot"></span>
+        <span class="truncate">{p.name}</span>
+        {#if open.length}
+          {@const st = mostUrgent(open)}
+          <span class="rail-live" class:is-busy={st === 'busy'} class:is-asks={st === 'asks'}>{st === 'asks' ? 'needs you' : st === 'busy' ? 'working' : 'idle'}</span>
+        {/if}
+        {#if away(p.id)}<Icon name="newWindow" size={12} class="away-mark" />{/if}
+      </button>
+    </div>
+  {/each}
+{/snippet}
+
 {#if !app.focused}
 <aside class="rail shrink-0 flex flex-col min-h-0" class:w-[60px]={app.settings.rail_collapsed} class:w-[248px]={!app.settings.rail_collapsed}>
   {#if !app.settings.rail_collapsed}
@@ -148,6 +236,11 @@
         </button>
       </nav>
 
+      <!-- Where Claude is open stays in sight while the rest scrolls (3.19);
+           many at once scroll by themselves, never past half the rail. -->
+      {#if openNow}
+        <div class="shrink-0 max-h-[45%] overflow-y-auto thin-scroll px-3 pb-2 border-b border-line">{@render section(openNow)}</div>
+      {/if}
       <div class="flex-1 min-h-0 overflow-y-auto thin-scroll px-3 pb-3">
         {#if app.groupDraft && !app.groupDraft.id}
           <div class="pt-3">
@@ -155,80 +248,7 @@
                    value={app.groupDraft.name} use:autofocus onkeydown={draftKey} onblur={e => app.saveGroupDraft(e.currentTarget.value)}>
           </div>
         {/if}
-        {#each sections as sec (sec.key)}
-          {#if sec.group}
-            {@const g = sec.group}
-            <div class="group relative mt-2" role="group" aria-label={g.name}
-                 ondragover={e => over(e, g.id)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, g.id)}>
-              {#if app.groupDraft?.id === g.id}
-                <input class="field h-7! min-h-[28px]! text-[12.5px]!" value={app.groupDraft.name} use:autofocus={'select'}
-                       onkeydown={draftKey} onblur={e => app.saveGroupDraft(e.currentTarget.value)}>
-              {:else}
-                <button class="rail-head" class:is-drop={dropOn === g.id} onclick={() => app.foldGroup(g.id)}
-                        ondblclick={() => app.startRenameGroup(g)}
-                        oncontextmenu={e => app.openContextMenu('rail-group', e, g)}
-                        title="{sec.folded ? 'Open' : 'Fold'} {g.name} - drag a project here to add it">
-                  <Icon name="chevronRight" size={11} stroke={2.4} class="fold-chev {sec.folded ? '' : 'is-open'}" />
-                  <span class="truncate">{g.name}</span>
-                  <span class="rail-count group-hover:invisible">{sec.items.length || ''}</span>
-                </button>
-                <button data-menu title="Group…" class="icon-btn w-6! h-6! absolute right-1 top-[2px] hidden group-hover:grid"
-                        onclick={e => { e.stopPropagation(); app.openMenu('rail-group', e, g); }}>
-                  <Icon name="more" size={13} />
-                </button>
-              {/if}
-            </div>
-            {#if !sec.folded && !sec.items.length}
-              <div class="group-empty" class:is-drop={dropOn === g.id} role="note"
-                   ondragover={e => over(e, g.id)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, g.id)}>
-                Drag a project here
-              </div>
-            {/if}
-          {:else}
-            {@const last = sec.key === 'rest'}
-            <div class="flex items-center mt-3" role="group" aria-label={sec.label}
-                 ondragover={e => over(e, 0)} ondragleave={() => (dropOn = null)} ondrop={e => drop(e, 0)}>
-              {#if sec.toggle}
-                <button class="rail-head" aria-expanded={!sec.folded} onclick={sec.toggle}
-                        title={sec.folded ? 'Show the projects quiet for a week or more' : 'Fold them away'}>
-                  <Icon name="chevronRight" size={11} stroke={2.4} class="fold-chev {sec.folded ? '' : 'is-open'}" />
-                  <span class="truncate">{sec.label}</span>
-                  <span class="rail-count">{sec.items.length}</span>
-                </button>
-              {:else}
-                <div class="rail-head" class:is-drop={dropOn === 0}>
-                  <span class="truncate">{sec.label}</span>
-                  {#if !last}<span class="rail-count">{sec.items.length}</span>{/if}
-                </div>
-              {/if}
-              {#if last}
-                {#if app.groupsOn}
-                  <button class="icon-btn icon-btn-sm" title="New group of projects" onclick={() => app.startGroup()}><Icon name="layers" size={14} /></button>
-                {/if}
-              {/if}
-            </div>
-          {/if}
-          {#each sec.shown as p (p.id)}
-            {@const open = app.liveIn(p.id)}
-            <div class:in-group={!!sec.group} draggable={app.groupsOn ? 'true' : 'false'} role="listitem"
-                 ondragstart={e => dragStart(e, p)} ondragend={() => (dropOn = null)}
-                 ondragover={e => over(e, sec.group?.id ?? 0)} ondrop={e => drop(e, sec.group?.id ?? 0)}>
-              <button class="rail-row" class:is-active={isHere(p.id)} class:is-away={away(p.id)}
-                      style="--c: var(--c-{p.color})"
-                      onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}
-                      oncontextmenu={e => app.openContextMenu('project', e, p)}
-                      title={liveWords(open) + (away(p.id) ? `${p.name} is open in its own window - click to switch to it` : `${p.description || p.name} - Ctrl+click opens it in a new window`)}>
-                <span class="dot"></span>
-                <span class="truncate">{p.name}</span>
-                {#if open.length}
-                  {@const st = mostUrgent(open)}
-                  <span class="rail-live" class:is-busy={st === 'busy'} class:is-asks={st === 'asks'}>{st === 'asks' ? 'needs you' : st === 'busy' ? 'working' : 'idle'}</span>
-                {/if}
-                {#if away(p.id)}<Icon name="newWindow" size={12} class="away-mark" />{/if}
-              </button>
-            </div>
-          {/each}
-        {/each}
+        {#each sections.filter(x => x.key !== 'open') as sec (sec.key)}{@render section(sec)}{/each}
         {#if app.booted && !app.projects.length}
           <div class="px-2 py-6 text-[12px] text-ink-4 leading-relaxed">
             No projects yet. A project appears here once Claude Code has worked in a folder.
@@ -274,17 +294,14 @@
         <Icon name="globe" size={16} class="text-tone-sky" />
       </button>
       <div class="w-6 h-px bg-line my-1.5"></div>
+      {#if openNow}
+        <div class="shrink-0 max-h-[45%] overflow-y-auto no-scrollbar flex flex-col items-center gap-1.5 w-full py-0.5">{@render badges(openNow)}</div>
+        <div class="w-4 h-px bg-line my-1 shrink-0"></div>
+      {/if}
       <div class="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-1.5 w-full py-0.5">
-        {#each sections as sec, i (sec.key)}
+        {#each sections.filter(x => x.key !== 'open') as sec, i (sec.key)}
           {#if i && sec.shown.length}<div class="w-4 h-px bg-line my-0.5 shrink-0" title={sec.label}></div>{/if}
-          {#each sec.shown as p (p.id)}
-            {@const open = app.liveIn(p.id)}
-            <button class="rail-badge" class:is-active={isHere(p.id)} class:is-away={away(p.id)} class:is-live={open.length > 0}
-                    class:is-busy={mostUrgent(open) === 'busy'} class:is-asks={mostUrgent(open) === 'asks'} style="--c: var(--c-{p.color})"
-                    title="{liveWords(open)}{p.name}{sec.group ? ` · ${sec.label}` : ''} - Ctrl+click opens it in a new window" onclick={e => openPlace(p.id, e)} onauxclick={e => middle(p.id, e)}>
-              {initials(p.name)}
-            </button>
-          {/each}
+          {@render badges(sec)}
         {/each}
       </div>
       <div class="w-6 h-px bg-line my-1.5"></div>
