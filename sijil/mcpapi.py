@@ -8,7 +8,7 @@ pass to `read`, a line per thing, nothing it would have to parse.
 
 What Claude writes is Claude's: a note goes in the place's *From Claude*
 folder and a todo is marked, both `author = 'claude'`. A note the user wrote
-is never changed - `append_to` refuses it. A response stays what v2 made it:
+is never changed - `append_to` and `edit_note` refuse it. A response stays what v2 made it:
 there is no tool that touches one.
 """
 
@@ -27,7 +27,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 
 from . import children, claudecli, memory
 from .config import DATA_DIR
-from .db import first_line, parse_search
+from .db import clean_text, first_line, parse_search
 from .mcptools import NAME, TOOL_NAMES, TOOLS, write_off
 from .sessions import claude_dir
 
@@ -498,21 +498,66 @@ def register(app: FastAPI, db: Any, token: Callable[[], str],
         return head + "\n-----\n" + "\n".join(taken) + "\n-----" + tail
 
     # ── writing ─────────────────────────────────────────────────────────────
+    def claudes_note(note_id: int) -> dict[str, Any]:
+        """A note Claude wrote, to change; the user's own is refused."""
+        n = db.note(note_id)
+        if not n:
+            raise HTTPException(404, f"There is no note:{note_id}.")
+        if n.get("author") != "claude":
+            raise HTTPException(403, f"note:{note_id} is the user's own note, and Sijil never changes "
+                                     "one for Claude. Write a new note instead.")
+        return n
+
+    def change_note(n: dict[str, Any], action: str, **fields: Any) -> None:
+        # Once the user has put words in it, it is never again all Claude's.
+        alone = db.only_claudes(n["id"])
+        now = db.update_note(n["id"], **fields) or n
+        if "body" in fields and (alone or action == "rewritten"):
+            db.claude_wrote(n["id"])
+        tell({"kind": "note", "action": "appended" if action == "appended" else "edited", "id": n["id"],
+              "project_id": n.get("project_id") or 0, "title": now["title"] or first_line(now["body"], 60)})
+
+    def edit_note(args: dict[str, Any], pid: Optional[int], pname: str) -> str:
+        n = claudes_note(int(args.get("id") or 0))
+        fields: dict[str, Any] = {}
+        if str(args.get("title") or "").strip():
+            fields["title"] = str(args["title"]).strip()
+        old = clean_text(str(args.get("old_text") or ""))
+        rewrite = args.get("body") is not None
+        if rewrite and old:
+            raise HTTPException(400, "Give body, or old_text and new_text, not both.")
+        if rewrite:
+            if not str(args["body"]).strip():
+                raise HTTPException(400, "The note would have no text. Only the user deletes notes.")
+            if not db.only_claudes(n["id"]):
+                raise HTTPException(409, f"The user may have edited note:{n['id']}, so its whole text is not "
+                                         "replaced. Read it, then change a piece with old_text and new_text.")
+            fields["body"] = str(args["body"])
+        elif old:
+            if args.get("new_text") is None:
+                raise HTTPException(400, "Give new_text too: what takes the place of old_text, empty to delete it.")
+            found = n["body"].count(old)
+            if found != 1:
+                raise HTTPException(400, f"old_text is {'not' if not found else f'{found} times'} in note:{n['id']}. "
+                                         + ("Read the note and copy the text exactly." if not found
+                                            else "Give more of the text around it, so it is there once."))
+            body = n["body"].replace(old, clean_text(str(args["new_text"])))
+            if not body.strip():
+                raise HTTPException(400, "The note would have no text. Only the user deletes notes.")
+            fields["body"] = body
+        if not fields:
+            raise HTTPException(400, "Nothing to change: give old_text and new_text, body, or title.")
+        change_note(n, "rewritten" if rewrite else "edited", **fields)
+        return f"Changed note:{n['id']} \"{fields.get('title') or n['title']}\"."
+
     def write_note(args: dict[str, Any], pid: Optional[int], pname: str) -> str:
         body = str(args.get("body") or "")
         if not body.strip():
             raise HTTPException(400, "The note has no text.")
         target = int(args.get("append_to") or 0)
         if target:
-            n = db.note(target)
-            if not n:
-                raise HTTPException(404, f"There is no note:{target}.")
-            if n.get("author") != "claude":
-                raise HTTPException(403, f"note:{target} is the user's own note, and Sijil never changes "
-                                         "one for Claude. Write a new note instead.")
-            db.update_note(target, body=n["body"].rstrip() + "\n\n" + body.strip())
-            tell({"kind": "note", "action": "appended", "id": target, "project_id": n.get("project_id") or 0,
-                  "title": n["title"] or first_line(n["body"], 60)})
+            n = claudes_note(target)
+            change_note(n, "appended", body=n["body"].rstrip() + "\n\n" + body.strip())
             return f"Added to note:{target} \"{n['title']}\"."
         folder = next((f["id"] for f in db.folders(pid) if f["name"] == FOLDER), None) \
             or db.create_folder(pid, FOLDER)["id"]
@@ -520,6 +565,7 @@ def register(app: FastAPI, db: Any, token: Callable[[], str],
         note = db.create_note(pid, body, title=title, folder_id=folder,
                               plain=args.get("markdown") is False)
         db.set_author("note", note["id"], "claude")
+        db.claude_wrote(note["id"])
         tell({"kind": "note", "action": "added", "id": note["id"], "project_id": pid or 0, "title": title})
         return f"Saved as note:{note['id']} \"{title}\" in {pname} › {FOLDER}."
 
@@ -556,7 +602,7 @@ def register(app: FastAPI, db: Any, token: Callable[[], str],
     tools: dict[str, Callable[[dict[str, Any], Optional[int], str], str]] = {
         "search": search, "read": read, "sessions": sessions, "notes": notes, "todos": todos,
         "docs": files_tool("docs"), "memory": files_tool("memory"),
-        "write_note": write_note, "add_todo": add_todo, "finish_todo": finish_todo,
+        "write_note": write_note, "edit_note": edit_note, "add_todo": add_todo, "finish_todo": finish_todo,
     }
     assert set(tools) == TOOL_NAMES, "mcptools.TOOLS and the tools here must match"
     sync_off(db)

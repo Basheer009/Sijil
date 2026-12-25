@@ -18,9 +18,9 @@
 
   const TOOLS: Record<string, string> = {
     search: 'Searched', read: 'Read', sessions: 'Listed sessions', notes: 'Listed notes', todos: 'Listed todos',
-    write_note: 'Wrote a note', add_todo: 'Added a todo', finish_todo: 'Finished a todo',
+    write_note: 'Wrote a note', edit_note: 'Edited its note', add_todo: 'Added a todo', finish_todo: 'Finished a todo',
   };
-  const WRITES = new Set(['write_note', 'add_todo', 'finish_todo']);
+  const WRITES = new Set(['write_note', 'edit_note', 'add_todo', 'finish_todo']);
 
   let items = $state<Head[]>([]);
   let total = $state(0);

@@ -262,6 +262,20 @@ class Notes {
     return undefined;
   }
 
+  /** Claude changed the open note (3.19). Left stale, the next key typed
+   *  would save the old text over what Claude wrote. */
+  async changedOutside(id: number) {
+    if (this.current?.id !== id || this.saving === 'editing' || this.saving === 'saving') return;
+    try {
+      const fresh: Note = await GET(`/api/notes/${id}`);
+      // Typed in while it was on its way: the user's text stays.
+      const now: string = this.saving;
+      if (this.current?.id !== id || now === 'editing' || now === 'saving') return;
+      this.draft = fresh.body;
+      this.current = fresh;
+    } catch { /* it catches up on the next open */ }
+  }
+
   /** A todo was linked to the open note: its chips under the title. */
   async refreshLinks(id: number) {
     if (this.current?.id !== id) return;

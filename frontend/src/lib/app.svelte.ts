@@ -35,7 +35,7 @@ const DEFAULT_SETTINGS = {
 export type View = 'place' | 'home' | 'tools';
 
 /** What a Claude Code session wrote through SijilMCP (3.11). */
-export interface OutsideChange { kind: 'note' | 'todo' | 'sync'; action: 'added' | 'appended' | 'done' | 'reopened';
+export interface OutsideChange { kind: 'note' | 'todo' | 'sync'; action: 'added' | 'appended' | 'edited' | 'done' | 'reopened';
   id: number; project_id: number; title: string }
 
 interface MenuState { id: string; anchor: Anchor; item: any }
@@ -255,13 +255,13 @@ class App {
 
   /** What a Claude Code session wrote (3.11): the counts and the list on
    *  screen follow, and a toast says what came - Claude's writes are never
-   *  silent. An open note is left alone: the user may be typing in it. */
+   *  silent. An open note follows too, unless the user is typing in it. */
   changedOutside(c: OutsideChange) {
     // Another window read Claude's sessions (3.16): see `noteFiled`.
     if (c.kind === 'sync') { this.refreshLive(); return; }
     this.refreshCounts();
     for (const fn of this.changedHooks) fn(c);
-    const did = c.action === 'appended' ? 'added to a note' : c.action === 'done' ? 'finished a todo'
+    const did = c.action === 'appended' ? 'added to a note' : c.action === 'edited' ? 'edited its note' : c.action === 'done' ? 'finished a todo'
       : c.action === 'reopened' ? 'reopened a todo' : c.kind === 'note' ? 'wrote a note' : 'added a todo';
     this.say(`Claude ${did}: ${c.title}`, 'sage', () => this.openItem(c.kind, { id: c.id, project_id: c.project_id || null }), 'Open');
   }

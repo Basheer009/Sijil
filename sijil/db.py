@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import hashlib
 import json
 import os
 import re
@@ -705,6 +706,10 @@ def snippet(text: str, query: str, width: int = 220) -> str:
     return ("…" if start else "") + piece + ("…" if start + width < len(text) else "")
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def clean_text(text: str) -> str:
     """Stored text uses `\n` only. A paste from a Windows terminal arrives with
     `\r\n`, and a stray `\r` shows up as a blank line in a textarea."""
@@ -763,6 +768,9 @@ class Database:
                     # 'claude' for what a session wrote through MCP (3.11).
                     ("notes", "author", "TEXT NOT NULL DEFAULT ''"),
                     ("todos", "author", "TEXT NOT NULL DEFAULT ''"),
+                    # A digest of the text as Claude left it (3.19): while the
+                    # note still has it, nothing in it is the user's.
+                    ("notes", "claude_text", "TEXT NOT NULL DEFAULT ''"),
                     # A reminder (3.18, todo 50): when, 0 for none; and when it
                     # was last told, so it is told once.
                     ("todos", "remind_at", "REAL NOT NULL DEFAULT 0"),
@@ -2169,6 +2177,17 @@ class Database:
         through MCP (3.11)."""
         table = {"note": "notes", "todo": "todos"}[kind]
         self._run(f"UPDATE {table} SET author = ? WHERE id = ?", (author, int(item_id)))
+
+    def only_claudes(self, note_id: int) -> bool:
+        """Whether a note's text is still just as Claude left it (3.19)."""
+        row = self._one("SELECT body, claude_text FROM notes WHERE id = ?", (int(note_id),))
+        return bool(row) and row["claude_text"] == _digest(row["body"])
+
+    def claude_wrote(self, note_id: int) -> None:
+        """The note's text as it is now is all Claude's."""
+        row = self._one("SELECT body FROM notes WHERE id = ?", (int(note_id),))
+        if row:
+            self._run("UPDATE notes SET claude_text = ? WHERE id = ?", (_digest(row["body"]), int(note_id)))
 
     def unlink_todo(self, todo_id: int, kind: str, target_id: int) -> None:
         self._run("DELETE FROM todo_links WHERE todo_id = ? AND kind = ? AND target_id = ?",

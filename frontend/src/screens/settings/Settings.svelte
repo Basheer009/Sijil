@@ -409,7 +409,7 @@
         <Row label="Let Claude Code sessions use Sijil"
              hint={mcp?.registered && !mcp.current
                ? 'Connected to another copy of Sijil - Connect points it here.'
-               : 'Through MCP: a session can search and read your notes, todos and past sessions, any project\'s docs and Claude memory, and write notes and todos - marked as Claude\'s, its notes in a From Claude folder. Your own notes are never changed. Sijil has to be open (or in the tray).'}>
+               : 'Through MCP: a session can search and read your notes, todos and past sessions, any project\'s docs and Claude memory, write notes and todos, and edit the notes it wrote - marked as Claude\'s, its notes in a From Claude folder. Your own notes are never changed. Sijil has to be open (or in the tray).'}>
           {#if mcp && !mcp.claude}
             <span class="text-[12px] text-tone-rose">Claude Code was not found.</span>
           {:else if mcp?.current}

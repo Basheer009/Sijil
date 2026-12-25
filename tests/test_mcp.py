@@ -157,6 +157,30 @@ def test_mcp_tools_against_a_running_sijil(sandbox, running_sijil, mcp_client):
     assert not failed
     assert api("GET", f"/api/notes/{claude_id}")["body"] == "High tide at **06:10**\n\nLow tide at 12:25"
 
+    # Claude may also change what it wrote (3.19) - a piece, or all of it.
+    text, failed = mcp.call("edit_note", id=claude_id, old_text="12:25", new_text="12:40")
+    assert not failed, text
+    assert api("GET", f"/api/notes/{claude_id}")["body"].endswith("Low tide at 12:40")
+    text, failed = mcp.call("edit_note", id=claude_id, old_text="tide at", new_text="water at")
+    assert failed and "not in note" not in text and "2 times" in text
+    text, failed = mcp.call("edit_note", id=claude_id, body="High 06:10, low 12:40", title="Tides")
+    note = api("GET", f"/api/notes/{claude_id}")
+    assert not failed and (note["title"], note["body"]) == ("Tides", "High 06:10, low 12:40")
+    text, failed = mcp.call("edit_note", id=mine["id"], old_text="green", new_text="blue")
+    assert failed and "user's own note" in text
+    # Once the user has written in it, only a piece at a time - and for good.
+    api("PATCH", f"/api/notes/{claude_id}", {"body": "High 06:10, low 12:40. My own line"})
+    text, failed = mcp.call("edit_note", id=claude_id, body="all new")
+    assert failed and "may have edited" in text
+    text, failed = mcp.call("edit_note", id=claude_id, old_text="06:10", new_text="06:15")
+    assert not failed
+    text, failed = mcp.call("write_note", body="more", append_to=claude_id)
+    assert not failed
+    text, failed = mcp.call("edit_note", id=claude_id, body="all new")
+    assert failed and "My own line" in api("GET", f"/api/notes/{claude_id}")["body"]
+    for bad in ({"id": claude_id}, {"id": claude_id, "old_text": "My"}, {"id": claude_id, "body": " "}):
+        assert mcp.call("edit_note", **bad)[1]
+
     text, failed = mcp.call("read", ref=f"note:{mine['id']}")
     assert not failed and "Harbour lights are green on the left" in text
     assert mcp.ask("tools/call", {"name": "launch_rockets", "arguments": {}})["error"]["code"] == -32602

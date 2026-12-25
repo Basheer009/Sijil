@@ -96,6 +96,17 @@ TOOLS: list[dict[str, Any]] = [
            "markdown": {"type": "boolean", "description": "False to keep it as plain text (default true)."},
            "append_to": {"type": "integer", "description": "The id of a note Claude wrote, to add to."}},
           ("body",), read_only=False),
+    # 3.19: append_to was all a session could do to a note of its own.
+    _tool("edit_note", "Edit a note Claude wrote",
+          "Change a note Claude wrote before: a piece of its text (old_text to new_text), its "
+          "title, or all of its text (body). The user's own notes cannot be changed, and body "
+          "is refused once the user has edited the note - change a piece then.",
+          {"id": {"type": "integer", "description": "The note's id, e.g. 12 for note:12."},
+           "old_text": {"type": "string", "description": "The text to replace, exactly as the note has it; it must be there once."},
+           "new_text": {"type": "string", "description": "What takes its place; empty to delete it."},
+           "body": {"type": "string", "description": "The whole new text, instead of old_text and new_text."},
+           "title": {"type": "string", "description": "A new title."}},
+          ("id",), read_only=False),
     _tool("add_todo", "Add a todo",
           "Add a todo to this project, marked as Claude's. It can link to a note and a turn.",
           {"text": {"type": "string", "description": "First line is the todo; more lines are details."},

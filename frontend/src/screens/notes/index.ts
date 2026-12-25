@@ -43,6 +43,7 @@ function onKey(e: KeyboardEvent, typing: boolean): boolean {
 
 // A Claude Code session wrote a note here (3.11): the list follows.
 app.changedHooks.push(c => {
+  if (c.kind === 'note') notes.changedOutside(c.id);
   if (c.kind === 'note' && app.view === 'place' && app.tab === 'notes' && (app.pid || 0) === (c.project_id || 0)) notes.load();
 });
 
