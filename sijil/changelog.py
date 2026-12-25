@@ -14,6 +14,32 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "3.19.0",
+        "date": "2026-12-25",
+        "title": "Move a project, and take Claude's memory of it along",
+        "sections": [
+            {"heading": "Claude projects", "items": [
+                "One page in Tools for what concerns your projects' folders: which ones Sijil reads, Move or copy, "
+                "Clean up, and the projects left without a folder.",
+                "Move a project to another folder, and its conversations, Claude's memory, its settings and prompts, "
+                "and its project in Sijil go with it - so do the recent projects of Android Studio and the JetBrains "
+                "editors. You see all of it first, and the files that mention the old path, to tick.",
+                "Moved a folder yourself? Say where it is now, and everything points at the new place. If Sijil had "
+                "started a second project for it, the two become one.",
+                "Copy what Claude knows to another folder, to go on working from there. It can be taken back.",
+            ]},
+            {"heading": "Health check", "items": [
+                "A tool that lists what is wrong in Claude Code's setup, and only that: settings it cannot read, MCP "
+                "servers that cannot start, a memory it does not read to the end, a CLAUDE.md that is too long.",
+            ]},
+            {"heading": "Also", "items": [
+                "The projects where Claude is open stay in sight in the sidebar; only the rest of the list scrolls.",
+                "A Claude session can edit the notes it wrote, where it could only add to them. Your own notes are "
+                "still never changed, and once you edit one of Claude's it can no longer replace the whole of it.",
+            ]},
+        ],
+    },
+    {
         "version": "3.18.0",
         "date": "2026-12-21",
         "title": "Home: what needs you, and where you stopped",

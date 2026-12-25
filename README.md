@@ -69,9 +69,12 @@ Around them:
 - **Claude Code's settings** (Settings › Claude Code): model, context size,
   MCP servers, plugins, skills and agents, for every project or for one, each
   explained in plain words.
-- **Tools**: what changed in those settings and when, with a way back; a
-  clean-up of folders that are gone, one at a time, showing what is kept about
-  each before you choose what to delete; backups.
+- **Claude projects** (Tools): move a project's folder and its conversations,
+  memory and settings go with it, or point them at a folder you moved yourself;
+  copy what Claude knows to another folder; and clean up after the folders that
+  are gone, one at a time, seeing what is kept before you choose what to delete.
+- **Health check** (Tools): what is wrong in Claude Code's setup - settings it
+  cannot read, MCP servers that cannot start, memory it does not read.
 - **Claude can use it too.** Over MCP a session can search and read your
   notes, todos and past sessions, and add its own ([below](#claude-using-sijil-mcp)).
 - **AI on request**, off until you switch it on: titles, todos from a
@@ -119,7 +122,8 @@ nothing about you or your notebook.
 **What Sijil writes outside its folder:** the session logs are only read.
 Claude Code's settings change when you change one in Settings, one value at a
 time with a copy of the file kept first. Clean up deletes what you tick, after
-asking.
+asking. Move or copy shows what it will do first, does it when you confirm, and
+keeps every file as it was beside the notebook.
 
 ## Claude using Sijil (MCP)
 
@@ -131,7 +135,7 @@ a session can:
 - list the **latest sessions**, the **notes** and the **todos**;
 - read **any project's docs** and its **Claude memory** ("look at how we did
   this in the other project");
-- **write a note**, **add a todo**, **finish a todo**.
+- **write a note** and edit the ones it wrote, **add a todo**, **finish a todo**.
 
 The project is the folder the session runs in. What Claude writes is marked as
 Claude's, and it can never change a note of yours. Each tool has a switch, and
