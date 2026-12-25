@@ -64,6 +64,7 @@ import sijil.claudeapi  # noqa: E402,F401 - every module that copies a path at i
 import sijil.cleanup  # noqa: E402,F401
 import sijil.instance  # noqa: E402,F401
 import sijil.mcpserver  # noqa: E402,F401
+import sijil.relocate  # noqa: E402,F401
 import sijil.server  # noqa: E402,F401
 from sijil import db as sijil_db  # noqa: E402
 
@@ -109,6 +110,8 @@ def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
     # that falls back to the home folder lands in the sandbox too.
     monkeypatch.setenv("USERPROFILE", str(box.home))
     monkeypatch.setenv("HOME", str(box.home))
+    # The editors' lists of recent projects are looked for here.
+    monkeypatch.setenv("APPDATA", str(box.home / "AppData" / "Roaming"))
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
 
     # Every path a sijil module copied from the import-time data folder,

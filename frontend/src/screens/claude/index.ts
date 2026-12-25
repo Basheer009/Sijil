@@ -23,7 +23,7 @@ for (const p of panels) {
 }
 
 registerTool({
-  key: 'gone', order: 30, icon: 'broom', label: 'Clean up', names: 'gone deleted moved folders',
+  key: 'gone', part: 'projects', order: 13, icon: 'broom', label: 'Clean up', names: 'gone deleted moved folders',
   blurb: 'Folders that were moved or deleted, and what is still kept about each: look inside, then choose what goes.',
   component: Gone,
 });

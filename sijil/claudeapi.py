@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from fastapi import Body, FastAPI, HTTPException
 
-from . import children, claudeconf, cleanup, mcpapi
+from . import children, claudeconf, cleanup, mcpapi, projectsapi
 from .claudeconf import EditProblem, norm
 
 # How often the files are looked at for changes nobody told Sijil about.
@@ -302,3 +302,6 @@ def register(app: FastAPI, db: Any) -> None:
         if kept is not None:
             db.set_settings({"gone_folders": kept})
         return {"problems": problems, "items": gone(), "parts": left}
+
+    # Claude projects and Health check (3.19) read the same folders.
+    projectsapi.register(app, db, folders, gone, look)

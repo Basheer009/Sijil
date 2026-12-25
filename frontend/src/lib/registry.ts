@@ -111,6 +111,9 @@ export interface ToolDef {
   keys?: string;
   run?: () => unknown;
   component?: Component<any>;
+  /** The tool whose page it is a part of (3.19): a tab there, not a row in
+   *  the list. The search box finds it all the same. */
+  part?: string;
 }
 
 /** Pieces a screen adds to the shell's own regions. */

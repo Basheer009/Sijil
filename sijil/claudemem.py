@@ -255,15 +255,31 @@ def worker() -> int:
     return port if port and _ask("GET", port, "/api/health")[0] == 200 else 0
 
 
-def _ask(method: str, port: int, path: str) -> tuple[int, str]:
-    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
+def _ask(method: str, port: int, path: str, body: Any = None, wait: float = 20) -> tuple[int, str]:
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method,
+                                     data=None if body is None else json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"} if body is not None else {})
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=20) as answer:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=wait) as answer:
             return answer.status, answer.read(2000).decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         return error.code, error.read(2000).decode("utf-8", "replace")
     except (OSError, ValueError) as error:
         return 0, str(error)
+
+
+def rename(port: int, old: str, new: str, dry: bool) -> tuple[int, str]:
+    """File one project's notes under another name, by claude-mem's own merge
+    (3.19): how many, and what it said when it would not."""
+    status, said = _ask("POST", port, "/api/projects/merge", {"from": old, "into": new, "dryRun": dry}, wait=300)
+    try:
+        answer = json.loads(said)
+    except ValueError:
+        answer = {}
+    if status != 200 or not isinstance(answer, dict):
+        why = answer.get("error") if isinstance(answer, dict) else ""
+        return 1, str(why or said or "it did not answer")[:160]
+    return int(answer.get("mergedObservations") or 0) + int(answer.get("mergedSummaries") or 0), ""
 
 
 def forget(mem: dict[str, Any]) -> list[str]:

@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -814,7 +815,29 @@ def survey(db: Any, rescan_all: bool = False) -> dict[str, Any]:
     }
 
 
-def sync(
+# A sync and a move of a project (`relocate`, 3.19) never run at once.
+BUSY = threading.RLock()
+
+
+def sync(db: Any, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    with BUSY:
+        return _sync(db, *args, **kwargs)
+
+
+def _one_each(files: list[tuple[Path, Path, float, int]], paths: dict[str, str]) -> list[tuple[Path, Path, float, int]]:
+    """One log for each session. A conversation copied to another folder
+    (3.19) keeps its id, and both logs were read again at every sync, each
+    looking changed after the other. The one last written speaks for both;
+    of two the same age, the one filed before."""
+    best: dict[str, tuple[Path, Path, float, int]] = {}
+    for f in files:
+        had = best.get(f[1].stem)
+        if had is None or (f[2], str(f[1]) == paths.get(f[1].stem)) > (had[2], str(had[1]) == paths.get(f[1].stem)):
+            best[f[1].stem] = f
+    return list(best.values())
+
+
+def _sync(
     db: Any,
     only: Optional[list[str]] = None,
     create_missing: bool = True,
@@ -866,7 +889,7 @@ def sync(
     # Group the session files by workspace first: one workspace is then one
     # project resolution, one transaction and one `last_sync` update.
     grouped: dict[str, dict[str, Any]] = {}
-    files = _walk(root)
+    files = _one_each(_walk(root), db.claude_session_paths())
     for done, (folder, path, mtime, size) in enumerate(files):
         if wanted_folders is not None and folder.name not in wanted_folders \
                 and folder.name.lower() not in wanted_folders:
@@ -1043,7 +1066,9 @@ def follow_moves(db: Any) -> list[dict[str, Any]]:
             continue
         db.upsert_session_link(cwd, label=name)
         project = db.project(int(link["project_id"])) if link.get("project_id") else None
-        if project and project["name"] == old and not db.project_by_slug(slugify(name)):
+        # Its own slug is free to it: a folder moved back takes its first name.
+        taken = db.project_by_slug(slugify(name))
+        if project and project["name"] == old and (not taken or taken["id"] == project["id"]):
             db.update_project(int(project["id"]), name=name)
         elif project and project["name"] != name:
             offers[str(project["id"])] = name

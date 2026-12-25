@@ -39,7 +39,7 @@ import threading
 import time
 import unicodedata
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from . import cmdline
 from .config import COLOR_ORDER, COLORS, DB_FILE, DEFAULTS, coerce
@@ -1065,6 +1065,68 @@ class Database:
                 "UPDATE session_links SET linked = 0 WHERE project_id = ?", (project_id,))
             self._conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
             self._conn.commit()
+
+    def join_projects(self, source: int, into: int) -> None:
+        """Put everything of one project into another, and let the first go
+        (3.19: a folder moved by hand had started a second project)."""
+        with self.batch() as conn:
+            # The same folder in both becomes one; the rest move as they are.
+            here = {r["name"].lower(): r["id"] for r in
+                    conn.execute("SELECT id, name FROM note_folders WHERE project_id = ?", (into,))}
+            for row in conn.execute("SELECT id, name FROM note_folders WHERE project_id = ?", (source,)).fetchall():
+                same = here.get(row["name"].lower())
+                if same:
+                    conn.execute("UPDATE notes SET folder_id = ? WHERE folder_id = ?", (same, row["id"]))
+                    conn.execute("DELETE FROM note_folders WHERE id = ?", (row["id"],))
+            # A picture is once in a place: what named the second names the first.
+            for row in conn.execute("SELECT a.id AS old, b.id AS new FROM media a JOIN media b ON b.sha = a.sha"
+                                    " WHERE a.project_id = ? AND b.project_id = ?", (source, into)).fetchall():
+                conn.execute("UPDATE notes SET body = replace(body, ?, ?) WHERE instr(body, ?)",
+                             (f"(media:{row['old']})", f"(media:{row['new']})", f"(media:{row['old']})"))
+                conn.execute("UPDATE OR IGNORE todo_links SET target_id = ? WHERE kind = 'media' AND target_id = ?",
+                             (row["new"], row["old"]))
+                conn.execute("DELETE FROM todo_links WHERE kind = 'media' AND target_id = ?", (row["old"],))
+                conn.execute("DELETE FROM media WHERE id = ?", (row["old"],))
+            conn.execute("UPDATE OR IGNORE command_ignores SET project_id = ? WHERE project_id = ?", (into, source))
+            for table in ("responses", "notes", "note_folders", "todos", "media", "commands", "command_groups",
+                          "command_tabs", "pad_files", "session_links"):
+                conn.execute(f"UPDATE {table} SET project_id = ? WHERE project_id = ?", (into, source))
+            conn.execute("DELETE FROM projects WHERE id = ?", (source,))
+
+    def move_folder(self, pairs: list[tuple[str, str, str, str, str]], moved: Callable[[str], Optional[str]]) -> None:
+        """A project's folder moved (3.19): everything here that says where it
+        was. `pairs`: (old, new, Claude's name for new, old logs, new logs) for
+        it and each folder inside it Claude was opened in; `moved` takes a path."""
+        with self.batch() as conn:
+            links = {os.path.normcase(r["cwd"]): dict(r) for r in conn.execute("SELECT * FROM session_links")}
+            for old, new, name, _, _ in pairs:
+                row, there = links.get(os.path.normcase(old)), links.get(os.path.normcase(new))
+                if row and there:
+                    # Its label stays the old folder's name: `follow_moves` reads
+                    # from that that the project may take the new one.
+                    conn.execute("DELETE FROM session_links WHERE cwd = ?", (row["cwd"],))
+                    conn.execute("UPDATE session_links SET label = ? WHERE cwd = ?", (row["label"], there["cwd"]))
+                elif row:
+                    conn.execute("UPDATE session_links SET cwd = ?, folder = ? WHERE cwd = ?", (new, name, row["cwd"]))
+            for row in conn.execute("SELECT session_id, cwd, path FROM claude_sessions").fetchall():
+                cwd, path = moved(row["cwd"]), row["path"]
+                for _, _, _, before, after in pairs:
+                    if os.path.normcase(os.path.dirname(path)) == os.path.normcase(before):
+                        path = os.path.join(after, os.path.basename(path))
+                        break
+                if cwd or path != row["path"]:
+                    conn.execute("UPDATE claude_sessions SET cwd = ?, path = ? WHERE session_id = ?",
+                                 (cwd or row["cwd"], path, row["session_id"]))
+            for table, column in (("commands", "cwd"), ("commands", "body"), ("media", "source_path"), ("claude_files", "path"),
+                                  ("claude_changes", "path"), ("claude_changes", "folder")):
+                only = " AND kind = 'file'" if column == "body" else ""       # a command line is the user's text
+                for row in conn.execute(f"SELECT DISTINCT {column} AS at FROM {table} WHERE {column} != ''{only}").fetchall():
+                    to = moved(row["at"])
+                    if to:
+                        conn.execute(f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?{only}", (to, row["at"]))
+        gone = self.settings().get("gone_folders") or []
+        if any(moved(p) for p in gone):
+            self.set_settings({"gone_folders": [p for p in gone if not moved(p)]})
 
     def reorder_projects(self, ids: list[int]) -> None:
         with self._lock:

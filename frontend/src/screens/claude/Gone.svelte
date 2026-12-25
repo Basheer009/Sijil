@@ -9,6 +9,7 @@
   import { app } from '$lib/app.svelte';
   import { dirOf, fmtBytes, fmtDate, fmtFull, fmtNum, plural } from '$lib/format';
   import Icon from '../../ui/Icon.svelte';
+  import { shelf } from '../tools/store.svelte';
 
   interface Item { path: string; claude: boolean; sessions: number; memory: number; noted: number; away: boolean; linked: boolean; project: string }
   interface Piece { title: string; at: number; note: string; text?: string }
@@ -26,6 +27,8 @@
 
   onMount(async () => {
     try { items = (await GET('/api/claude/gone')).items; } catch (error) { items = []; app.fail(error); }
+    const asked = items?.find(i => i.path === shelf.given.path);
+    if (asked && !asked.away) look(asked);
   });
 
   function fresh(of: Part[] | null) { parts = of; ticked.clear(); shown.clear(); read.clear(); }
@@ -141,6 +144,8 @@
                 <button class="btn btn-sm btn-danger" disabled={!chosen.length || busy} onclick={() => clean(g)}>
                   {#if busy}<span class="spinner spinner-sm"></span>{:else}<Icon name="trash" size={13} />{/if}Delete what is ticked…
                 </button>
+                <button class="btn btn-sm" disabled={busy} title="The folder is somewhere else now: point everything at its new place"
+                        onclick={() => app.act('openTool', 'move', { old: g.path })}><Icon name="move" size={13} />It moved…</button>
                 <span class="text-[12px] text-ink-4">{chosen.length ? 'You are asked once more before anything goes.' : 'Nothing is ticked.'}</span>
               </div>
             {/if}

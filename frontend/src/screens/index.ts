@@ -11,6 +11,7 @@ import './cmem';
 import './dashboard';
 import './home';
 import './tools';
+import './projects';
 import './sheets';
 import './settings';
 import './claude';

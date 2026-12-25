@@ -12,10 +12,13 @@ import { shelf } from './store.svelte';
 registerView({ key: 'tools', bare: true, component: ToolsView });
 
 /** The list of tools, or one of them by its key. */
-app.provide('openTool', (key = '') => {
-  const tool = tools.get(key);
+app.provide('openTool', (key = '', given: Record<string, any> = {}) => {
+  let tool = tools.get(key);
   if (tool?.run) return tool.run();
-  shelf.key = tool ? key : '';
+  // A page of parts opens on its first.
+  if (tool && !tool.component) tool = [...tools.values()].filter(t => t.part === key).sort((a, b) => a.order - b.order)[0];
+  shelf.key = tool?.key || '';
+  shelf.given = given;
   return app.setView('tools');
 });
 
