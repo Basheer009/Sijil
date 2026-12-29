@@ -14,6 +14,34 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "3.20.0",
+        "date": "2026-12-29",
+        "title": "Token use: what your sessions cost, and what makes them heavy",
+        "sections": [
+            {"heading": "Token use", "items": [
+                "Home has a third view, Tokens, and so has each project's first tab: how many tokens Claude used, by "
+                "day, model, project and session, what the same work would cost on Anthropic's API, and how much Claude "
+                "had in front of it at each step.",
+                "What every session loads before you say a word, part by part: each CLAUDE.md, the memory, the skills, "
+                "the agents, the MCP servers, the hooks, and Claude Code itself.",
+                "What would make it lighter, in plain words, with roughly how much it could save and a button to the "
+                "setting or the file it is about.",
+                "Each answer is counted once, also when a conversation was copied or forked, and with the agents it "
+                "started. The first time, older sessions are counted in the background while you work.",
+                "A session's heading in Sessions says how many tokens it used.",
+            ]},
+            {"heading": "Also", "items": [
+                "Claude Code's settings follow the files while they are open: a server you switch off with /mcp in a "
+                "session shows here within seconds.",
+                "claude-mem's notes about a project that was moved or renamed show in the project again, and Clean up "
+                "leaves them alone.",
+                "A file opened from the search box shows at once, before the list of every project's docs is read.",
+                "The token sizes beside skills, agents and a long CLAUDE.md are measured on real sessions now. They "
+                "were about a third too low.",
+            ]},
+        ],
+    },
+    {
         "version": "3.19.0",
         "date": "2026-12-25",
         "title": "Move a project, and take Claude's memory of it along",

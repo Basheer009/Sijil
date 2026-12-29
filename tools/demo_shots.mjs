@@ -15,7 +15,7 @@
 // the server's own pid), then drives a headless Chromium:
 //
 //   assets/screenshots/<screen>-<light|dark>.png   1440x900
-//     sessions, search, notes, home, claude-settings, cleanup
+//     sessions, search, notes, home, tokens, tokens-project, claude-settings, cleanup
 //   assets/sijil.gif                               ~12 s, 1100 px wide (ffmpeg)
 //
 // Needs: uv, Node, the frontend built (`cd frontend && npm run build`), and
@@ -156,7 +156,8 @@ const SHOTS = {
     await page.waitForSelector('.steps');
     await page.locator('.steps').first().getByText('Output', { exact: true }).first().click();
     // Off the card, or its hover toolbar is in the picture.
-    await page.mouse.move(900, 147);
+    await page.mouse.move(120, 780);
+    await page.evaluate(() => document.activeElement?.blur());
     await page.waitForTimeout(600);
   },
   async search(page) {
@@ -183,6 +184,18 @@ const SHOTS = {
   async home(page) {
     await page.evaluate(() => window.__sijil.act('openHome', 'home'));
     await page.waitForTimeout(1500);
+  },
+  async tokens(page) {
+    await page.evaluate(() => window.__sijil.act('openTokens', 'all'));
+    await page.waitForSelector('.tok-projects');
+    await page.waitForTimeout(800);
+  },
+  async 'tokens-project'(page) {
+    const pid = (await ids(page)).lantern;
+    await page.evaluate(p => window.__sijil.act('openTokens', p), pid);
+    await page.waitForSelector('.tok-start');
+    await page.evaluate(() => document.querySelector('.tok-halves').scrollIntoView({ block: 'end' }));
+    await page.waitForTimeout(800);
   },
   async 'claude-settings'(page) {
     await page.evaluate(() => window.__sijil.act('claudeSettings', false, 'settings'));

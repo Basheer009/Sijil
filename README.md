@@ -4,6 +4,9 @@
 
 ![Sijil: a project's sessions, a search across everything, a note](assets/sijil.gif)
 
+*Sijil* (سِجِلّ, say "si-JILL") is Arabic for a register: the book where things
+are written down so they can be looked up later.
+
 A desktop notebook for Claude Code on Windows. Sijil reads the logs Claude Code
 writes to `~/.claude` and files every turn (your prompt, the answer, the
 commands it ran, the agents it launched) under its project, so the record
@@ -63,12 +66,19 @@ Around them:
   project (its last question, open todos, files not committed, and *Resume*),
   and your todos, with reminders. *Activity* beside it has the charts; each
   project has its own numbers in its first tab.
+- **Token use** (*Tokens*, beside *Activity*): how many tokens Claude used, by
+  day, model, project and session, and what the same work would cost on
+  Anthropic's API; what every session loads before the first word - each
+  `CLAUDE.md`, memory, skills, agents, MCP servers, hooks - and what would make
+  it lighter, in plain words. Each answer counts once, also in a conversation
+  that was copied or forked.
 - **Live**: new turns arrive every 30 seconds without moving what you read,
   and a notification says when a session waits for you, a long turn finishes,
   or a reminder is due.
 - **Claude Code's settings** (Settings › Claude Code): model, context size,
   MCP servers, plugins, skills and agents, for every project or for one, each
-  explained in plain words.
+  explained in plain words. They follow the files, so what `/mcp` changes in a
+  session shows here too.
 - **Claude projects** (Tools): move a project's folder and its conversations,
   memory and settings go with it, or point them at a folder you moved yourself;
   copy what Claude knows to another folder; and clean up after the folders that
@@ -89,12 +99,16 @@ Around them:
 | **Sessions**: every turn of a project, with the commands Claude ran | **Search**: a project, a command, or words from anything |
 | ![Notes](assets/screenshots/notes-light.png) | ![Home](assets/screenshots/home-light.png) |
 | **Notes**: text or Markdown, in a real editor | **Home**: what needs you, what runs, where you left off |
+| ![Token use](assets/screenshots/tokens-light.png) | ![What a project's sessions load](assets/screenshots/tokens-project-light.png) |
+| **Token use**: how much, on what, and what would make it lighter | **One project**: what every session loads before the first word |
 | ![Claude Code's settings](assets/screenshots/claude-settings-light.png) | ![Clean up](assets/screenshots/cleanup-light.png) |
 | **Claude Code's settings**, each in plain words | **Clean up** folders that are gone, one part at a time |
 
 In the dark theme: [Sessions](assets/screenshots/sessions-dark.png) ·
 [Search](assets/screenshots/search-dark.png) · [Notes](assets/screenshots/notes-dark.png) ·
 [Home](assets/screenshots/home-dark.png) ·
+[Token use](assets/screenshots/tokens-dark.png) ·
+[One project](assets/screenshots/tokens-project-dark.png) ·
 [Claude Code's settings](assets/screenshots/claude-settings-dark.png) ·
 [Clean up](assets/screenshots/cleanup-dark.png). The pictures come from a made-up
 notebook (`tools/demo_notebook.py`).
@@ -105,7 +119,7 @@ Everything is in **`%APPDATA%\Sijil`**:
 
 | | |
 |---|---|
-| `sijil.db` | the notebook |
+| `sijil.db` | the notebook, and the token counts, which outlive the logs they come from |
 | `sijil-steps.db` | the commands Claude ran and their output; Settings › Backups can empty it |
 | `media\`, `scratchpad\` | pictures, and the scratchpad files you kept |
 | `backups\` | a snapshot of the notebook at every launch, ten kept |

@@ -69,6 +69,7 @@ light and the dark theme.
 | `sijil/memory.py` | a project's docs and Claude's memory, read from disk, stored nowhere |
 | `sijil/claudeconf.py`, `jsonedit.py` | Claude Code's settings files: what Sijil may change, one value at a time |
 | `sijil/cleanup.py` | what is still kept about a folder that is gone, deleted part by part |
+| `sijil/tokens.py` | what each session used, each answer counted once, its price, and what loads at every start |
 | `sijil/mcpserver.py`, `mcptools.py`, `mcpapi.py` | SijilMCP, the MCP server a Claude Code session starts, and the routes it calls |
 | `sijil/changelog.py` | the release notes behind *What's new* |
 | `frontend/src/lib/` | the core store (`app.svelte.ts`), the registry, rendering, the API client |
