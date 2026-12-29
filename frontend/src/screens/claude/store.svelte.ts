@@ -62,6 +62,25 @@ class ClaudeConf {
     }
   }
 
+  /** Read the files again while a section is on screen (3.20): `/mcp` in a
+   *  session, or an editor, changes them under it. Only a real change is drawn,
+   *  and never under a choice the user is in the middle of. */
+  async follow() {
+    const box = document.activeElement;
+    if (!this.view || this.busy || this.looking || document.hidden) return;
+    if (box instanceof HTMLSelectElement || (box instanceof HTMLInputElement && box.type === 'text')) return;
+    const folder = this.folder, tick = this.tick;
+    this.looking = true;
+    try {
+      const view = await GET(`/api/claude/config?folder=${encodeURIComponent(folder)}`);
+      if (folder !== this.folder || tick !== this.tick || this.busy || JSON.stringify(view) === JSON.stringify(this.view)) return;
+      this.view = view;
+      this.tick++;
+    } catch { /* the next look */ }
+    finally { this.looking = false; }
+  }
+  private looking = false;
+
   /** Make a change here; false when it was refused. */
   async change(what: string, body: Record<string, unknown>): Promise<boolean> {
     if (this.busy) return false;

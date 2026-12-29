@@ -29,6 +29,15 @@
     if (!nowhere) untrack(() => conf.show(at));
   });
 
+  // What is on screen follows the files: at once when the window comes back
+  // from a terminal, and every few seconds while it stays in front.
+  $effect(() => {
+    const look = () => { conf.follow(); };
+    const timer = setInterval(look, 5000);
+    window.addEventListener('focus', look);
+    return () => { clearInterval(timer); window.removeEventListener('focus', look); };
+  });
+
   const v = $derived(conf.view);
   // The answer for another folder is never drawn as this one's.
   const ready = $derived(!!v && v.folder === conf.folder && conf.folder === folder);
