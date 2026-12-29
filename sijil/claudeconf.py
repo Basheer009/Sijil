@@ -38,6 +38,7 @@ from . import claudecli, claudeguide, jsonedit
 from .claudecli import claude_home
 from .config import DATA_DIR
 from .jsonedit import REMOVE, EditProblem
+from .tokens import about
 
 # ── the files ───────────────────────────────────────────────────────────────
 
@@ -704,8 +705,8 @@ def _front(path: Path) -> dict[str, str]:
 
 
 def tokens(*texts: str) -> int:
-    """About how many tokens some text is: four characters to one."""
-    return sum(len(t) for t in texts) // 4
+    """About how many tokens some text is."""
+    return about(sum(len(t) for t in texts))
 
 
 def _skills_in(base: Path) -> list[dict[str, Any]]:

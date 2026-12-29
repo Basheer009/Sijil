@@ -15,7 +15,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Optional
 
-from . import claudeconf, claudemem
+from . import claudeconf, claudemem, tokens
 from .claudecli import find_claude
 from .claudeconf import claude_home, claude_json
 from .jsonedit import EditProblem
@@ -181,7 +181,7 @@ def _long(folders: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         if size > LONG_FILE:
             out.append(_found("warn", "Instructions", f"{name} is long",
-                              f"{size:,} characters: about {size // 4:,} tokens at the start of every session. "
+                              f"{size:,} characters: about {tokens.about(size):,} tokens at the start of every session. "
                               f"Claude Code warns above {LONG_FILE:,}.",
                               path=str(path)))
     return out

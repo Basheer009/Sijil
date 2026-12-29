@@ -246,6 +246,8 @@ DEFAULTS: dict[str, Any] = {
     # And for 3.5's messages between sessions, and the prompts that were
     # only "(a message from another Claude session)".
     "messages_read": False,
+    # And for 3.20's tokens, which a thread of its own counts after launch.
+    "tokens_read": False,
     # Keep what each command printed (its start and end). Off, a log read
     # from then on keeps the command lines and no output - most of the
     # steps file's bytes.

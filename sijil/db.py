@@ -106,6 +106,36 @@ CREATE TABLE IF NOT EXISTS claude_sessions (
     mtime       REAL NOT NULL DEFAULT 0
 );
 
+-- What each session used (3.20), by day and model; its agents' apart. In the
+-- notebook, since Claude Code deletes the logs it is counted from. `write5`,
+-- `write1`: put in the cache for 5 minutes, for an hour. `tier`: '' | fast |
+-- long, a price of its own (`tokens.py`). `peak`: the largest context.
+CREATE TABLE IF NOT EXISTS token_use (
+    session_id  TEXT NOT NULL,
+    day         TEXT NOT NULL,                  -- YYYY-MM-DD, local
+    model       TEXT NOT NULL,
+    tier        TEXT NOT NULL DEFAULT '',
+    agent       INTEGER NOT NULL DEFAULT 0,
+    calls       INTEGER NOT NULL DEFAULT 0,
+    input       INTEGER NOT NULL DEFAULT 0,
+    write5      INTEGER NOT NULL DEFAULT 0,
+    write1      INTEGER NOT NULL DEFAULT 0,
+    read        INTEGER NOT NULL DEFAULT 0,
+    output      INTEGER NOT NULL DEFAULT 0,
+    peak        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (session_id, day, model, tier, agent)
+) WITHOUT ROWID;
+
+-- What a session loaded before its first answer: the total as measured, and
+-- the size - never the text - of each part, as JSON.
+CREATE TABLE IF NOT EXISTS token_starts (
+    session_id  TEXT PRIMARY KEY,
+    at          REAL NOT NULL DEFAULT 0,
+    model       TEXT NOT NULL DEFAULT '',
+    total       INTEGER NOT NULL DEFAULT 0,
+    parts       TEXT NOT NULL DEFAULT '[]'
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS note_folders (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id  INTEGER REFERENCES projects(id) ON DELETE CASCADE,
@@ -419,6 +449,14 @@ CREATE TABLE IF NOT EXISTS steps.response_steps (
 );
 CREATE INDEX IF NOT EXISTS steps.idx_steps_response ON response_steps(response_id, ord);
 CREATE INDEX IF NOT EXISTS steps.idx_steps_kind ON response_steps(kind, response_id);
+
+-- Which session a message was counted in (3.20): the same one stands in the
+-- log of a copied or forked conversation too. Both are digests (`_short`).
+-- Out of the notebook, whose backups it would only make heavier.
+CREATE TABLE IF NOT EXISTS steps.token_ids (
+    id          INTEGER PRIMARY KEY,
+    session     INTEGER NOT NULL
+);
 """
 
 # After the `cmd` column exists (3.6): the hidden-commands filter reads only
@@ -454,6 +492,11 @@ CREATE TRIGGER IF NOT EXISTS {fts}_au AFTER UPDATE ON {table} BEGIN
     INSERT INTO {fts}(rowid, {names}) VALUES (new.id, {new});
 END;""")
     return "\n".join(parts)
+
+
+def _short(text: str) -> int:
+    """A text as a whole number SQLite can key on."""
+    return int.from_bytes(hashlib.blake2b(text.encode(), digest_size=8).digest(), "big", signed=True)
 
 
 def slugify(text: str, fallback: str = "item") -> str:
@@ -1676,6 +1719,82 @@ class Database:
         conn.execute(
             f"INSERT OR REPLACE INTO claude_sessions({', '.join(cols)})"
             f" VALUES ({', '.join('?' * len(cols))})", [row.get(c, "") for c in cols])
+
+    # ── tokens (3.20) ───────────────────────────────────────────────────────
+    def set_token_use(self, conn: sqlite3.Connection, session_id: str, messages: dict[str, dict[str, Any]],
+                      start: Optional[dict[str, Any]]) -> None:
+        """What a session used, as its log reads now: replaced whole. A
+        message another session was counted for already is left out."""
+        me = _short(session_id)
+        ids = {_short(mid): mid for mid in messages}
+        keys, theirs = list(ids), set()
+        for i in range(0, len(keys), 500):
+            some = keys[i:i + 500]
+            theirs |= {r[0] for r in conn.execute(
+                f"SELECT id FROM steps.token_ids WHERE id IN ({','.join('?' * len(some))}) AND session != ?", [*some, me])}
+        conn.executemany("INSERT OR IGNORE INTO steps.token_ids(id, session) VALUES (?, ?)", [(k, me) for k in keys])
+        rows: dict[tuple[Any, ...], list[int]] = {}
+        for key, mid in ids.items():
+            if key in theirs:
+                continue
+            m = messages[mid]
+            day = time.strftime("%Y-%m-%d", time.localtime(m["at"]))
+            row = rows.setdefault((day, m["model"], m["tier"], int(m["agent"])), [0] * 7)
+            for n, value in enumerate((1, m["input"], m["write5"], m["write1"], m["read"], m["output"])):
+                row[n] += value
+            row[6] = max(row[6], m["context"])
+        conn.execute("DELETE FROM token_use WHERE session_id = ?", (session_id,))
+        conn.executemany("INSERT INTO token_use(session_id, day, model, tier, agent, calls, input, write5, write1,"
+                         f" read, output, peak) VALUES ({','.join('?' * 12)})",
+                         [(session_id, *key, *row) for key, row in rows.items()])
+        # A fork's log begins with the start of the session it came from.
+        if start and _short(start["first"]) not in theirs:
+            conn.execute("INSERT OR REPLACE INTO token_starts(session_id, at, model, total, parts) VALUES (?,?,?,?,?)",
+                         (session_id, start["at"], start["model"], start["total"],
+                          json.dumps(start["parts"], ensure_ascii=False)))
+
+    def uncounted_sessions(self) -> list[tuple[str, str]]:
+        """Session id and log of every session with no tokens counted yet."""
+        return [(r["session_id"], r["path"]) for r in self._all(
+            "SELECT session_id, path FROM claude_sessions WHERE path != ''"
+            " AND session_id NOT IN (SELECT session_id FROM token_use) ORDER BY mtime DESC, ended_at DESC")]
+
+    def token_counted(self, session_id: str) -> bool:
+        return bool(self._one("SELECT 1 FROM token_use WHERE session_id = ? LIMIT 1", (session_id,)))
+
+    # A session is its folder's project's: a turn moved to another by hand
+    # does not take the tokens along.
+    _TOKENS_OF = ("claude_sessions s JOIN session_links l ON l.cwd = s.cwd JOIN projects p ON p.id = l.project_id")
+
+    def token_use(self, project_id: Optional[int] = None, since: str = "", until: str = "") -> list[dict[str, Any]]:
+        """The rows of a project - or of all - from day `since` up to, and
+        without, day `until`."""
+        where, args = ["u.day >= ?"], [since]
+        if until:
+            where.append("u.day < ?")
+            args.append(until)
+        if project_id:
+            where.append("p.id = ?")
+            args.append(project_id)
+        return self._all("SELECT u.*, p.id AS project_id, s.title, s.ended_at"
+                         f" FROM {self._TOKENS_OF} JOIN token_use u ON u.session_id = s.session_id"
+                         f" WHERE {' AND '.join(where)}", args)
+
+    def token_first_day(self) -> str:
+        """The day Sijil's count begins: nothing is known of before it."""
+        return str(self._scalar("SELECT MIN(day) FROM token_use", default=""))
+
+    def token_use_of(self, session_id: str) -> list[dict[str, Any]]:
+        return self._all("SELECT * FROM token_use WHERE session_id = ?", (session_id,))
+
+    def token_starts(self, project_id: Optional[int] = None) -> dict[int, dict[str, Any]]:
+        """How the last session started in each project - or in one."""
+        out: dict[int, dict[str, Any]] = {}
+        for row in self._all(f"SELECT t.*, p.id AS project_id FROM {self._TOKENS_OF} JOIN token_starts t"
+                             " ON t.session_id = s.session_id" + (" WHERE p.id = ?" if project_id else "")
+                             + " ORDER BY t.at", [project_id] if project_id else []):
+            out[row.pop("project_id")] = {**row, "parts": json.loads(row["parts"])}
+        return out
 
     def claude_session(self, session_id: str) -> Optional[dict[str, Any]]:
         """A session as History heads it: its title, models, branch and

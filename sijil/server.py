@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
-from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, updates
+from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, tokens, updates
 from . import notify as notices
 from .config import COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
 from .db import Database, clean_text, first_line, hide_entries, slugify, words_hidden
@@ -465,7 +465,7 @@ def create_app(
         row = db.claude_session(session_id)
         if not row:
             raise HTTPException(404, "Nothing from that session is here.")
-        return row
+        return {**row, "tokens": tokens.of_session(db.token_use_of(session_id))}
 
     @app.get("/api/responses/{response_id}")
     def response(response_id: int) -> dict[str, Any]:
@@ -1483,6 +1483,46 @@ def create_app(
             live = [s for s in live if s["project_id"] == _owner(place)]
         return {**data, "pad": len(pad), "live": live}
 
+    # ── tokens (3.20) ───────────────────────────────────────────────────────
+    counting: dict[str, Any] = {"thread": None, "done": 0, "total": 0}
+    counting_lock = threading.Lock()
+
+    def count_older_sessions() -> None:
+        """Once, in the background: the tokens of the sessions filed before
+        3.20. A sync counts every log it reads from then on."""
+        def count() -> None:
+            try:
+                sessions.count_tokens(db, lambda done, total: counting.update(done=done, total=total))
+                db.set_settings({"tokens_read": True})
+            except Exception:  # noqa: BLE001 - tried again at the next launch
+                pass
+
+        with counting_lock:
+            running = counting["thread"]
+            if (running and running.is_alive()) or db.settings()["tokens_read"]:
+                return
+            counting["thread"] = threading.Thread(target=count, name="sijil-tokens", daemon=True)
+            counting["thread"].start()
+
+    @app.get("/api/tokens")
+    def token_use(place: str = "all", days: int = 30) -> dict[str, Any]:
+        """How much of Claude every project (`all`) or one used in the last
+        `days` (0: ever), and what each session loads at its start."""
+        one = None if place == "all" else _owner(place)
+        if place != "all" and (not one or not db.project(one)):
+            raise HTTPException(404, "No such project.")
+        count_older_sessions()
+        running = counting["thread"]
+        left = {"done": counting["done"], "total": counting["total"]} if running and running.is_alive() else None
+        days = max(0, min(days, 3650))
+        first = tokens.since(days) if days else ""
+        # A time before Sijil counted is not a quiet one.
+        earlier = tokens.since(days, back=days) if days else ""
+        before = db.token_use(one, earlier, first) if days and "" < db.token_first_day() <= earlier else []
+        out = tokens.report(db.token_use(one, first), before, db.token_starts(one),
+                            {p["id"]: p for p in db.projects(include_archived=True)}, days, one)
+        return {**out, "counting": left}
+
     # ── Home (3.18) ─────────────────────────────────────────────────────────
     @app.get("/api/home")
     def home() -> dict[str, Any]:
@@ -1801,6 +1841,7 @@ def create_app(
             kept = pad_auto_keep()
         except Exception:  # noqa: BLE001 - keeping files must never fail a sync
             kept = 0
+        count_older_sessions()
         return {**result, "backfill": backfill, "pad_kept": kept}
 
     @app.get("/api/sessions/progress")

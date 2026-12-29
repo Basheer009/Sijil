@@ -17,6 +17,7 @@ calls are not text and never join the answer; since 3.4 a turn carries the
 commands Claude ran and the agents it launched as *steps* beside it (with an
 agent's report and each command's output, cut to its start and end), and the
 model that answered. Other tool results - file reads, the bulk - are never read.
+Since 3.20 the reading also counts the tokens of each message, once (`tokens`).
 
 Speed
 -----
@@ -42,7 +43,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from . import media
+from . import media, tokens
 from .db import slugify
 
 # A turn shorter than this is narration ("Let me look at the tests first"),
@@ -368,7 +369,7 @@ def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
     """
     blank = {"session_id": path.stem, "cwd": "", "title": "", "branch": "",
              "turns": [], "images": [], "path": str(path), "models": {},
-             "started_at": 0.0, "ended_at": 0.0}
+             "started_at": 0.0, "ended_at": 0.0, "usage": {}, "start": None}
 
     cwd = title = branch = ""
     turns: list[dict[str, Any]] = []
@@ -391,6 +392,7 @@ def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
     model = ""
     models: dict[str, int] = {}
     started_at = ended_at = 0.0
+    count = tokens.Count(_epoch)
 
     def replied(sender: str, address: str, body: str) -> None:
         """A message came in from another session: the reply to the last
@@ -468,7 +470,7 @@ def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
 
     with handle:
         for line in handle:
-            if not _interesting(line):
+            if not _interesting(line) and not (count.start.open and '"attachment"' in line):
                 continue
             try:
                 record = json.loads(line)
@@ -476,6 +478,7 @@ def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
                 continue
             if not isinstance(record, dict):
                 continue
+            count.record(record)
 
             if "toolUseResult" in record:
                 if not record.get("isSidechain"):
@@ -610,7 +613,7 @@ def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
     loose.extend(pending_images)
     return {"session_id": path.stem, "cwd": cwd, "title": title, "branch": branch,
             "turns": turns, "images": loose, "path": str(path), "models": models,
-            "started_at": started_at, "ended_at": ended_at}
+            "started_at": started_at, "ended_at": ended_at, "usage": count.usage, "start": count.start.found()}
 
 
 def _keep_image(data: str) -> Optional[dict[str, Any]]:
@@ -824,6 +827,28 @@ def sync(db: Any, *args: Any, **kwargs: Any) -> dict[str, Any]:
         return _sync(db, *args, **kwargs)
 
 
+def count_tokens(db: Any, progress: Callable[[int, int], None] = lambda done, total: None) -> int:
+    """Count the tokens of the sessions filed before Sijil did (3.20), the
+    newest first. Beside everything else: the lock is held for one log at a
+    time, and a sync that reads a log meanwhile has counted it itself."""
+    counted = 0
+    paths = db.uncounted_sessions()
+    for done, (sid, path) in enumerate(paths):
+        progress(done, len(paths))
+        log = Path(path)
+        try:
+            found = tokens.count_log(log, _epoch)
+        except OSError:
+            continue                    # Claude Code has deleted it
+        usage = {**tokens.of_agents(log, _epoch), **found.usage}
+        with BUSY, db.batch() as conn:
+            if not db.token_counted(sid):
+                db.set_token_use(conn, sid, usage, found.start.found())
+                counted += 1
+        time.sleep(0.005)
+    return counted
+
+
 def _one_each(files: list[tuple[Path, Path, float, int]], paths: dict[str, str]) -> list[tuple[Path, Path, float, int]]:
     """One log for each session. A conversation copied to another folder
     (3.19) keeps its id, and both logs were read again at every sync, each
@@ -909,6 +934,8 @@ def _sync(
 
         session = read_session(path, on_image=_keep_image)
         session["size"], session["mtime"] = size, mtime
+        # Its agents wrote logs of their own. A message in both is the session's.
+        session["usage"] = {**tokens.of_agents(path, _epoch), **session["usage"]}
         if not keep_output:
             for turn in session["turns"]:
                 for found in turn["steps"]:
@@ -977,6 +1004,7 @@ def _sync(
                     started_at=session.get("started_at") or 0.0,
                     ended_at=session.get("ended_at") or 0.0, path=session["path"],
                     size=session.get("size", 0), mtime=session.get("mtime", 0.0))
+                db.set_token_use(conn, session["session_id"], session["usage"], session["start"])
                 for turn in session["turns"]:
                     key = prefix + str(turn["key"])
                     if key in buried:
