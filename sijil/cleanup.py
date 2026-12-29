@@ -228,7 +228,9 @@ def look(gone: dict[str, Any], db: Any) -> list[dict[str, Any]]:
         same = " ".join(s for s in (
             f"{mem['same']} has the same name, and claude-mem shows these there too." if mem["same"] else "",
             f"{_n(mem['unsure'], 'more session')} filed under {name} could be another folder's, so "
-            f"{'it is' if mem['unsure'] == 1 else 'they are'} left alone." if mem["unsure"] else "") if s)
+            f"{'it is' if mem['unsure'] == 1 else 'they are'} left alone." if mem["unsure"] else "",
+            f"{_n(sum(mem['merged'].values()), 'more note')} merged into {' and '.join(sorted(mem['merged']))} stay there."
+            if mem["merged"] else "") if s)
         out.append(_part("cmem", "claude-mem", "What it noted", f"Its observations and summaries of {_n(mem['sessions'], 'session')}.",
                          mem["items"], total, unit="note", locked=locked, note=same))
 

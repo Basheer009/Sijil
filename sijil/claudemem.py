@@ -17,6 +17,10 @@ claude-mem knows a project only by its folder's name, so two folders called
 leaves out the rows of the Claude sessions the other filed (claude-mem keeps
 each row's Claude session id) or of the other's folders; a row of a session
 neither knows - its log long deleted - shows in both.
+
+A project that was renamed keeps its notes under the old name: claude-mem's
+merge (what Move or copy asks for) leaves `project` as it was and writes the
+new name beside it, in `merged_into_project`. Both are read here (3.20).
 """
 
 from __future__ import annotations
@@ -72,11 +76,39 @@ _SUMMARY_TEXT = ("request", "investigated", "learned", "completed", "next_steps"
 _OBSERVATION_TEXT = ("title", "subtitle", "narrative", "facts")
 
 
+def _merges(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Which names were merged into which, as `(old, new)`. None in a
+    claude-mem from before it could."""
+    out: set[tuple[str, str]] = set()
+    for table in ("observations", "session_summaries"):
+        if "merged_into_project" in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+            out |= {(r[0], r[1]) for r in conn.execute(
+                f"SELECT DISTINCT project, merged_into_project FROM {table} WHERE merged_into_project IS NOT NULL")}
+    return sorted(out)
+
+
+def _merged_names(merges: list[tuple[str, str]], projects: list[str]) -> list[str]:
+    """The names whose merged notes are these projects' now: their own, and -
+    a folder moved twice, a to b to c - each name that was merged into one of
+    them, since a's notes still say b."""
+    if not merges:
+        return []
+    names = set(projects)
+    while True:
+        more = {old for old, new in merges if new in names} - names
+        if not more:
+            return sorted(names)
+        names |= more
+
+
 def _where(projects: list[str], q: str, before: int, columns: tuple[str, ...],
-           skip: Optional[list[str]] = None) -> tuple[str, list[Any]]:
+           skip: Optional[list[str]] = None, merged: Optional[list[str]] = None) -> tuple[str, list[Any]]:
     marks = ", ".join("?" for _ in projects)
     where = [f"project IN ({marks})"]
     args: list[Any] = list(projects)
+    if merged:
+        where = [f"({where[0]} OR merged_into_project IN ({', '.join('?' for _ in merged)}))"]
+        args += merged
     if skip:
         where.append(f"memory_session_id NOT IN ({', '.join('?' for _ in skip)})")
         args += skip
@@ -144,14 +176,15 @@ def read(projects: list[str], kind: str = "summaries", q: str = "", before: int 
     try:
         with _connect() as conn:
             skip = _theirs(conn, projects, own or [], others or {})
+            merged = _merged_names(_merges(conn), projects)
             out["set_aside"] = len(skip)
             for name, table, columns in (("summaries", "session_summaries", _SUMMARY_TEXT),
                                          ("observations", "observations", _OBSERVATION_TEXT)):
-                where, args = _where(projects, q, 0, columns, skip)
+                where, args = _where(projects, q, 0, columns, skip, merged)
                 out["counts"][name] = conn.execute(
                     f"SELECT COUNT(*) FROM {table} WHERE {where}", args).fetchone()[0]
             if kind == "observations":
-                where, args = _where(projects, q, before, _OBSERVATION_TEXT, skip)
+                where, args = _where(projects, q, before, _OBSERVATION_TEXT, skip, merged)
                 rows = conn.execute(f"""
                     SELECT id, project, type, title, subtitle, narrative, facts, concepts,
                            files_read, files_modified, created_at_epoch
@@ -164,7 +197,7 @@ def read(projects: list[str], kind: str = "summaries", q: str = "", before: int 
                           "files": sorted(set(_list(r["files_modified"]) + _list(r["files_read"]))),
                           "at": _seconds(r["created_at_epoch"])} for r in rows]
             else:
-                where, args = _where(projects, q, before, _SUMMARY_TEXT, skip)
+                where, args = _where(projects, q, before, _SUMMARY_TEXT, skip, merged)
                 rows = conn.execute(f"""
                     SELECT id, project, request, investigated, learned, completed, next_steps,
                            notes, files_edited, created_at_epoch
@@ -195,19 +228,26 @@ def of_folders(folders: list[str], known: list[str], ran: dict[str, str]) -> dic
     A session is the folder's when claude-mem saw it run there, when Sijil
     read its log there (`ran`: Claude session id -> folder), or - knowing
     neither - when no other folder anywhere (`known`, and the ones claude-mem
-    saw) has that name. The rest of that name is counted in `unsure`."""
+    saw) has that name. The rest of that name is counted in `unsure`.
+
+    Notes merged into another name are that project's now, whatever name they
+    still carry: they are counted in `merged` and never deleted (3.20)."""
     out: dict[str, dict[str, Any]] = {}
     try:
         with _connect() as conn:
+            merges = bool(_merges(conn))
             for folder in folders:
-                out[_norm(folder)] = _of_folder(conn, folder, known, ran)
+                out[_norm(folder)] = _of_folder(conn, folder, known, ran, merges)
     except sqlite3.Error:
         return {}
     return out
 
 
-def _of_folder(conn: sqlite3.Connection, folder: str, known: list[str], ran: dict[str, str]) -> dict[str, Any]:
+def _of_folder(conn: sqlite3.Connection, folder: str, known: list[str], ran: dict[str, str],
+               merges: bool = False) -> dict[str, Any]:
     here, name = _norm(folder), Path(folder).name
+    # The project a note counts for: the name it was merged into, else its own.
+    now = "COALESCE(merged_into_project, project)" if merges else "project"
     rows = conn.execute("SELECT id, content_session_id, memory_session_id, platform_source, cwd"
                         " FROM sdk_sessions WHERE project = ?", (name,)).fetchall() if name else []
     others = {_norm(k) for k in known if k} | {_norm(r["cwd"]) for r in rows if r["cwd"]}
@@ -220,17 +260,26 @@ def _of_folder(conn: sqlite3.Connection, folder: str, known: list[str], ran: dic
         elif not at:
             unsure += 1
     whole, loose, items = [], [], []
+    moved: dict[str, int] = {}
     counts = {"observations": 0, "summaries": 0}
     for r in mine:
         msid = r["memory_session_id"]
         mixed = bool(msid) and conn.execute(
-            "SELECT 1 FROM observations WHERE memory_session_id = ? AND project != ? LIMIT 1", (msid, name)).fetchone()
+            f"SELECT 1 FROM observations WHERE memory_session_id = ? AND {now} != ? UNION ALL"
+            f" SELECT 1 FROM session_summaries WHERE memory_session_id = ? AND {now} != ? LIMIT 1",
+            (msid, name, msid, name)).fetchone()
+        if mixed and merges:
+            for table in ("observations", "session_summaries"):
+                for row in conn.execute(f"SELECT merged_into_project AS name, COUNT(*) AS n FROM {table} WHERE"
+                                        " memory_session_id = ? AND project = ? AND merged_into_project != ?"
+                                        " GROUP BY 1", (msid, name, name)):
+                    moved[row["name"]] = moved.get(row["name"], 0) + row["n"]
         if not mixed:
             whole.append((r["platform_source"] or "claude", r["content_session_id"]))
         for kind, key, table, title in (("observation", "observations", "observations", "title"),
                                         ("summary", "summaries", "session_summaries", "request")):
             for row in conn.execute(f"SELECT id, {title} AS title, created_at_epoch FROM {table}"
-                                    " WHERE memory_session_id = ? AND project = ?", (msid, name)) if msid else ():
+                                    f" WHERE memory_session_id = ? AND {now} = ?", (msid, name)) if msid else ():
                 counts[key] += 1
                 items.append({"title": " ".join((row["title"] or "").split())[:140] or f"{kind} {row['id']}",
                               "at": _seconds(row["created_at_epoch"]), "note": kind})
@@ -243,7 +292,7 @@ def _of_folder(conn: sqlite3.Connection, folder: str, known: list[str], ran: dic
     same = next((k for k in known if k and _norm(k) != here and Path(_norm(k)).name == Path(here).name
                  and Path(k).is_dir()), "")
     return {**counts, "sessions": len(mine), "unsure": unsure, "same": os.path.normpath(same) if same else "",
-            "items": items, "whole": whole, "loose": loose}
+            "items": items, "whole": whole, "loose": loose, "merged": moved}
 
 
 def worker() -> int:
