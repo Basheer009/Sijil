@@ -3,7 +3,7 @@
   Top to bottom: Needs you, Running, Pick up where you left off, Todos -
   each only when it has something (empty means hidden). Activity, the
   switch in the head, is the charts of every project (the Dashboard's, less
-  what Home already shows).
+  what Home already shows), and Tokens (3.20) what they all used.
 -->
 <script lang="ts">
   import { app } from '$lib/app.svelte';
@@ -11,9 +11,11 @@
   import { liveSentence, liveState } from '$lib/live';
   import Icon from '../../ui/Icon.svelte';
   import DashboardView from '../dashboard/DashboardView.svelte';
+  import Tokens from '../tokens/Tokens.svelte';
   import { remindLabel } from '../todos/store.svelte';
   import { home, type Pickup } from './store.svelte';
 
+  const TITLES = { home: 'Home', activity: 'Activity', tokens: 'Token use' };
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
   const asks = $derived(app.live.filter(s => liveState(s) === 'asks'));
@@ -57,8 +59,8 @@
 <div class="h-[68px] px-7 flex items-center gap-3 border-b border-line bg-surface-0 shrink-0">
   <Icon name="home" size={20} class="text-accent" />
   <div class="min-w-0">
-    <div class="font-display text-[20px] font-bold leading-tight truncate">{home.mode === 'activity' ? 'Activity' : 'Home'}</div>
-    <div class="text-[11.5px] text-ink-4">{home.mode === 'activity' ? `Every project · ${app.projects.length} of them` : today}</div>
+    <div class="font-display text-[20px] font-bold leading-tight truncate">{TITLES[home.mode]}</div>
+    <div class="text-[11.5px] text-ink-4">{home.mode === 'home' ? today : `Every project · ${app.projects.length} of them`}</div>
   </div>
   <span class="flex-1"></span>
   <button class="icon-btn" class:is-on={!!app.settings.notify} onclick={() => app.toggleSetting('notify')}
@@ -68,11 +70,14 @@
   <div class="seg">
     <button class:is-on={home.mode === 'home'} onclick={() => home.setMode('home')}>Home</button>
     <button class:is-on={home.mode === 'activity'} onclick={() => home.setMode('activity')} title="Counts and charts of every project">Activity</button>
+    <button class:is-on={home.mode === 'tokens'} onclick={() => home.setMode('tokens')} title="How much of Claude every project used, and what would make it lighter">Tokens</button>
   </div>
 </div>
 
 {#if home.mode === 'activity'}
   <DashboardView />
+{:else if home.mode === 'tokens'}
+  <Tokens />
 {:else}
 <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">
   <div class="home mx-auto px-7 pt-7 pb-16 flex flex-col gap-8">

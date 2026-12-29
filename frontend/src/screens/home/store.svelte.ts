@@ -1,6 +1,7 @@
 /* Home (3.18): what needs you, what is running, where to pick up, and the
  * open todos - every project at once. It took the Dashboard's place at the
- * top of the sidebar; the charts are its second view, Activity.
+ * top of the sidebar; the charts are its second view, Activity, and token
+ * use (3.20) its third.
  *
  * The sessions open now are the app's own poll (`app.live`, every 10 s);
  * the rest is `/api/home`, asked when Home opens and again after a sync that
@@ -9,8 +10,9 @@
 import { app } from '$lib/app.svelte';
 import { GET, PATCH } from '$lib/api';
 import { dashboard } from '../dashboard/store.svelte';
+import { tokens } from '../tokens/store.svelte';
 
-export type HomeMode = 'home' | 'activity';
+export type HomeMode = 'home' | 'activity' | 'tokens';
 
 export interface Pickup {
   id: number; name: string; color: string; last_at: number;
@@ -41,6 +43,7 @@ class Home {
   }
 
   private enter() {
+    if (this.mode === 'tokens') return tokens.show('all');
     return this.mode === 'activity' ? dashboard.show('all') : this.load();
   }
 

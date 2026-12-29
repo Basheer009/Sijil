@@ -82,10 +82,18 @@ class Memory {
   async reveal(f: DocFile, q = '') {
     app.openSheet('memory');
     this.filter = q || '';
-    if (!this.survey) await this.load();
+    this.file = null;
+    // The file asked for first: the list of every project's docs takes
+    // seconds on a machine with many, and comes in beside it (3.20).
+    const listed = this.survey ? null : this.load();
     await this.search();
     this.group = f.group || '';
     await this.openFile(f);
+    await listed;
+    if (!f.group) {
+      const own = this.survey?.groups.find(g => g.files.some(x => x.path.toLowerCase() === f.path.toLowerCase()));
+      if (own) this.group = own.name;
+    }
   }
 
   /* ── the columns ──────────────────────────────────────────────────────── */

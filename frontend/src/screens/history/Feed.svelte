@@ -8,7 +8,7 @@
 <script lang="ts">
   import { app } from '$lib/app.svelte';
   import { icon } from '$lib/icons';
-  import { fmtDate, fmtFull, fmtNum } from '$lib/format';
+  import { fmtDate, fmtFull, fmtNum, fmtTokens, fmtUsd } from '$lib/format';
   import { autofocus } from '$lib/dom';
   import { firstLine } from '$lib/text';
   import Menu from '../../ui/Menu.svelte';
@@ -147,6 +147,7 @@
                 <span>{fmtNum(info.turns)} turn{info.turns === 1 ? '' : 's'} here</span>
                 {#if info.commands}<span>· {fmtNum(info.commands)} commands</span>{/if}
                 {#if info.agents}<span>· {fmtNum(info.agents)} agent{info.agents === 1 ? '' : 's'}</span>{/if}
+                {#if info.tokens}<span title="{fmtNum(info.tokens.tokens)} tokens, its agents' too. On average Claude had {fmtTokens(info.tokens.context)} in front of it at each step, {fmtTokens(info.tokens.peak)} at the most.{info.tokens.cost ? ` On the API it would cost about ${fmtUsd(info.tokens.cost)}.` : ''}">· {fmtTokens(info.tokens.tokens)} tokens</span>{/if}
               {/if}
             </div>
           </div>

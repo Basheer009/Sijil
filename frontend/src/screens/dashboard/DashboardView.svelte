@@ -6,11 +6,15 @@
   itself shows - the sessions open now and the open todos.
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { liveSentence, liveWord } from '$lib/live';
   import { app } from '$lib/app.svelte';
   import { dirOf, fmtDate, fmtNum, modelName } from '$lib/format';
   import Icon from '../../ui/Icon.svelte';
   import { dashboard as dash } from './store.svelte';
+
+  /** `head`: a row the page around it puts above the numbers. */
+  let { head }: { head?: Snippet } = $props();
 
   const data = $derived(dash.data);
   const s = (n: number) => (n === 1 ? '' : 's');
@@ -48,6 +52,7 @@
 </script>
 
 <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">
+  {#if head}<div class="dash mx-auto px-6 pt-6 flex justify-end">{@render head()}</div>{/if}
   {#if dash.loading}
     <!-- Never the last numbers while the new ones are read (3.14): a page of
          counts that changes under the reader reads as wrong, not as late. -->

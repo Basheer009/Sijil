@@ -9,6 +9,7 @@ import './media';
 import './pad';
 import './cmem';
 import './dashboard';
+import './tokens';
 import './home';
 import './tools';
 import './projects';

@@ -79,6 +79,8 @@
       ...(place && here ? [{ label: `${app.placeName(here)} at a glance`, hint: 'D', icon: 'dashboard', names: 'dashboard numbers charts', run: () => app.go(here, 'dash') }] : []),
       ...(app.focused ? [] : offered('openHome', { label: 'Home', hint: 'D', icon: 'home', names: 'dashboard needs running pick up', run: () => app.act('openHome', 'home') })),
       ...(app.focused ? [] : offered('openHome', { label: 'Activity of every project', icon: 'dashboard', names: 'dashboard charts', run: () => app.act('openHome', 'activity') })),
+      ...(place && here ? offered('openTokens', { label: `${app.placeName(here)}: token use`, icon: 'dashboard', names: 'tokens cost usage context', run: () => app.act('openTokens', here) }) : []),
+      ...(app.focused ? [] : offered('openTokens', { label: 'Token use of every project', icon: 'dashboard', names: 'tokens cost usage context', run: () => app.act('openTokens', 'all') })),
       ...offered('newCommand', { label: 'New command', icon: 'terminal', run: () => app.act('newCommand') }),
       ...offered('pasteImage', { label: 'Add the image on the clipboard to Media', icon: 'image', names: 'picture paste', run: () => app.act('pasteImage') }),
       ...offered('addImageFiles', { label: 'Add images to Media…', icon: 'image', names: 'pictures', run: () => app.act('addImageFiles') }),

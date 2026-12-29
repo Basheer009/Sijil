@@ -32,6 +32,25 @@ export function fmtChars(n: number | null | undefined): string {
   return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v);
 }
 
+/** Tokens: 940, 51k, 6.3M, 2.41B. */
+export function fmtTokens(n: number | null | undefined): string {
+  const v = n || 0;
+  for (const [size, unit] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']] as [number, string][]) {
+    // 999,700 is 1M, not 1000k.
+    if (v >= size * 0.9995) {
+      const x = v / size;
+      return `${x < 10 && unit !== 'k' ? x.toFixed(unit === 'B' ? 2 : 1) : x < 10 ? x.toFixed(1) : fmtNum(Math.round(x))}${unit}`;
+    }
+  }
+  return String(Math.round(v));
+}
+
+export function fmtUsd(n: number | null | undefined): string {
+  const v = n || 0;
+  if (v > 0 && v < 0.01) return 'under $0.01';
+  return v < 10 ? `$${v.toFixed(2)}` : `$${fmtNum(Math.round(v))}`;
+}
+
 /** Relative while recent, a date after that. Reads the ticking `clock`, so
  *  every "just now" on screen ages by itself. Hours are "3h ago", never a
  *  clock time: "03:02" between "4m ago" and "2d ago" read as no age at all.

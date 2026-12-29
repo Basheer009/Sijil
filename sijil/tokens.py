@@ -321,10 +321,11 @@ def start_view(start: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
 _LONG_FILE, _FILE_GOAL = 15_000, 5_000
 _LONG_LIST = {"skills": 6_000, "agents": 4_000, "mcp": 4_000, "hooks": 3_000}
 _LONG_CONTEXT, _CONTEXT_GOAL = 200_000, 120_000
-_WORTH = 0.01
+_WORTH = 0.005
 
 
-def advice(total: dict[str, Any], start: Optional[dict[str, Any]], read_rate: float) -> list[dict[str, Any]]:
+def advice(total: dict[str, Any], start: Optional[dict[str, Any]], read_rate: float,
+           worth: float = _WORTH) -> list[dict[str, Any]]:
     """What would make sessions here lighter, the most useful first.
 
     What loads at the start stays in front of Claude and is read again at
@@ -351,8 +352,8 @@ def advice(total: dict[str, Any], start: Optional[dict[str, Any]], read_rate: fl
             add(kind, size, size // 2, name=top["name"], top=top["tokens"], n=sum(p["n"] for p in found) or len(found))
     if total["context"] > _LONG_CONTEXT:
         add("context", total["context"], total["context"] - _CONTEXT_GOAL, peak=total["peak"])
-    # Not worth a line: it would hardly show.
-    return sorted((a for a in out if a["share"] >= _WORTH), key=lambda a: -a["save"])
+    # Below `worth` of the whole it would hardly show.
+    return sorted((a for a in out if a["share"] >= worth), key=lambda a: -a["save"])
 
 
 def _read_rate(rows: list[dict[str, Any]]) -> float:
@@ -394,23 +395,21 @@ def report(rows: list[dict[str, Any]], before: list[dict[str, Any]], starts: dic
         project = projects.get(pid) or {}
         out["projects"].append({"id": pid, "name": project.get("name", ""), "color": project.get("color", "tan"),
                                 "sessions": len({x["session_id"] for x in r}), "start": (start or {}).get("total", 0), **mine})
-        lines += [{**a, "project_id": pid, "project": project.get("name", "")} for a in advice(mine, start, _read_rate(r))]
+        lines += [{**a, "project_id": pid, "project": project.get("name", "")} for a in advice(mine, start, _read_rate(r), 0)]
     out["projects"].sort(key=lambda p: (-p["cost"], -p["tokens"]))
     out["advice"] = _together(lines, total["cost"])
     return out
 
 
 def _together(lines: list[dict[str, Any]], whole: float) -> list[dict[str, Any]]:
-    """Every project's advice as one short list: a line for each file, and
-    one for all the projects where the rest is so."""
+    """Every project's advice as one short list: a line for each kind, by the
+    project it would help most, and in how many it is so."""
     out: list[dict[str, Any]] = []
-    for kind, found in _by(lines, "key").items():
-        for g in _by(found, "name").values() if kind == "file" else [found]:
-            top = max(g, key=lambda a: a["save"])
-            save = sum(a["save"] for a in g)
-            out.append({**top, "save": save, "share": min(1.0, save / whole) if whole else 0,
-                        "projects": len({a["project_id"] for a in g})})
-    return sorted((a for a in out if a["share"] >= _WORTH), key=lambda a: -a["save"])[:5]
+    for found in _by(lines, "key").values():
+        save = sum(a["save"] for a in found)
+        out.append({**max(found, key=lambda a: a["save"]), "save": save, "share": min(1.0, save / whole) if whole else 0,
+                    "projects": len({a["project_id"] for a in found})})
+    return sorted((a for a in out if a["share"] >= _WORTH), key=lambda a: -a["save"])
 
 
 def _days(days: int, first: str) -> list[str]:

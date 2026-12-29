@@ -161,6 +161,8 @@ export interface SessionInfo {
   messages?: number;
   first_at: number;
   last_at: number;
+  /** What it used, its agents too (3.20); null when nothing is counted. */
+  tokens?: { tokens: number; cost: number; unpriced: number; context: number; peak: number } | null;
 }
 
 

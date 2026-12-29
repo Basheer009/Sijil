@@ -854,6 +854,33 @@ def picture_card() -> bytes:
 
 # ── the fake Claude Code folder ─────────────────────────────────────────────
 
+# Tokens (3.20): what a start comes to, how long each CLAUDE.md is, in
+# characters, and how fast a conversation grows.
+START = {OPUS: 41_000, SONNET: 38_000, HAIKU: 33_000}
+INSTRUCTIONS = {"lantern": 52_000, "quill": 6_400}
+GROWS = {"tidepool": 5_200, "lantern": 7_400, "pantry": 4_300}
+
+
+def reads(sid: str, turn: int) -> int:
+    """How many files Claude looks at before it does anything in a turn: steps
+    Sijil shows nowhere, and most of what a conversation costs."""
+    return 9 + uuid.uuid5(NS, f"{sid}:reads:{turn}").int % 16
+
+
+def agent_log(path: Path, cwd: str, sid: str, stamp: float) -> None:
+    """An agent's own log, beside its session's: ten steps on a small model."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as fh:
+        for i in range(10):
+            fh.write(json.dumps({"type": "assistant", "isSidechain": True, "cwd": cwd, "sessionId": sid,
+                                 "uuid": str(uuid.uuid5(NS, f"{path.stem}:{i}")), "timestamp": iso(stamp + i * 6),
+                                 "message": {"id": f"msg_{path.stem}_{i}", "type": "message", "role": "assistant", "model": SONNET,
+                                             "content": [{"type": "text", "text": "Looking."}],
+                                             "usage": {"input_tokens": 4, "output_tokens": 900,
+                                                       "cache_read_input_tokens": 19_000 + i * 6_000,
+                                                       "cache_creation_input_tokens": 6_000}}}) + "\n")
+
+
 def write_session(claude: Path, code: Path, session: dict, tide_png: bytes) -> dict:
     """One session log, as Claude Code writes it. Returns where and when."""
     cwd = str(code / session["project"])
@@ -862,7 +889,7 @@ def write_session(claude: Path, code: Path, session: dict, tide_png: bytes) -> d
     folder.mkdir(parents=True, exist_ok=True)
     clock = at(session["day"], session["hour"])
     # A turn takes ~8 minutes; a session today must have ended by now.
-    length = sum(240 + 90 * len(t["steps"]) for t in session["turns"]) + 300
+    length = sum(240 + 90 * len(t["steps"]) + 5 * reads(sid, i) for i, t in enumerate(session["turns"])) + 300
     if session["ago"]:
         clock = NOW - session["ago"] * 3600 - length
     elif clock + length > NOW - 900:
@@ -885,17 +912,33 @@ def write_session(claude: Path, code: Path, session: dict, tide_png: bytes) -> d
         parent = record["uuid"]
         clock += seconds
 
+    # What Claude has in front of it: the start, then more with every step.
+    context, before = START[session["model"]] + INSTRUCTIONS.get(session["project"], 1800) // 3, 0
+    grows = GROWS.get(session["project"], 3_600)
+
+    def attached(**what: object) -> None:
+        rec = base("attachment")
+        rec["attachment"] = what
+        push(rec, 0)
+
     def assistant(content: list, seconds: float) -> None:
+        nonlocal context, before
         rec = base("assistant")
+        made, read = context - before, before
+        wrote = 300 + len(json.dumps(content)) // 3
         rec["message"] = {"id": f"msg_{rec['uuid'][:20].replace('-', '')}", "type": "message", "role": "assistant",
                           "model": session["model"], "content": content, "stop_reason": None,
-                          "usage": {"input_tokens": 6, "output_tokens": 412, "cache_read_input_tokens": 18240}}
+                          "usage": {"input_tokens": 6, "output_tokens": wrote, "cache_read_input_tokens": read,
+                                    "cache_creation_input_tokens": made,
+                                    "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": made}}}
+        before = context
+        context += wrote + grows + int(rec["uuid"][:4], 16) % (grows // 2)
         rec["requestId"] = f"req_{rec['uuid'][:22].replace('-', '')}"
         push(rec, seconds)
 
     lines.append({"type": "ai-title", "aiTitle": session["title"], "sessionId": sid})
     first_prompt = ""
-    for turn in session["turns"]:
+    for number, turn in enumerate(session["turns"]):
         rec = base("user")
         if turn["image"]:
             data = base64.b64encode(tide_png).decode()
@@ -904,10 +947,23 @@ def write_session(claude: Path, code: Path, session: dict, tide_png: bytes) -> d
                 {"type": "text", "text": turn["prompt"]}]}
         else:
             rec["message"] = {"role": "user", "content": turn["prompt"]}
-        first_prompt = first_prompt or turn["prompt"]
         push(rec, 20)
+        if not first_prompt:
+            # What Claude Code logs of the start (3.20 sizes it).
+            first_prompt = turn["prompt"]
+            attached(type="instructions", files=[
+                {"path": str(claude / "CLAUDE.md"), "content": "x" * 240},
+                {"path": str(code / session["project"] / "CLAUDE.md"), "content": "x" * INSTRUCTIONS.get(session["project"], 1800)},
+                {"path": str(folder / "memory" / "MEMORY.md"), "content": "x" * 620}])
+            attached(type="skill_listing", content="x" * 21000, skillCount=74)
+            attached(type="agent_listing_delta", addedTypes=["a"] * 9, addedLines=["x" * 260] * 9)
+            attached(type="deferred_tools_delta", addedNames=["t"] * 46, addedLines=["x" * 38] * 46)
+            attached(type="mcp_instructions_delta", addedNames=["context7", "sijil"], addedBlocks=["x" * 1750, "x" * 460])
         if turn["lead"]:
             assistant([{"type": "text", "text": turn["lead"]}], 15)
+        for i in range(reads(sid, number)):
+            assistant([{"type": "tool_use", "id": f"toolu_{uuid.uuid5(NS, f'{sid}:read:{number}:{i}').hex[:24]}", "name": "Read",
+                        "input": {"file_path": str(code / session["project"] / "README.md")}}], 5)
         for i, step in enumerate(turn["steps"]):
             tid = f"toolu_{uuid.uuid5(NS, f'{sid}:tool:{n}:{i}').hex[:24]}"
             if step["kind"] == "command":
@@ -937,6 +993,7 @@ def write_session(claude: Path, code: Path, session: dict, tide_png: bytes) -> d
                                         "content": [{"type": "text", "text": step["report"]}],
                                         "totalDurationMs": 48211, "totalTokens": 23110, "totalToolUseCount": 9}
                 push(res, 20)
+                agent_log(folder / sid / "subagents" / f"agent-{agent_id}.jsonl", cwd, sid, clock - 90)
         assistant([{"type": "text", "text": turn["answer"]}], 200)
     with (folder / f"{sid}.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
         for record in lines:

@@ -125,7 +125,8 @@ class Dashboard {
         weekend: [5, 6].includes(date.getDay()),
         label: date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }),
         short: date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
-        tick: date.getDate() === 1 || i === 0 || d.day === today,
+        // The first of a month, unless its label would run into an end's.
+        tick: i === 0 || d.day === today || (date.getDate() === 1 && i > 3 && i < days.length - 3),
       };
     });
   });
