@@ -1,4 +1,4 @@
-"""Reading on in a log that only grows (3.21).
+"""Reading on in a log that only grows (3.20.1).
 
 Claude Code appends to a session's log for as long as the session runs, and a
 live sync comes by every 30 seconds. Reading a 20 MB log from its first byte

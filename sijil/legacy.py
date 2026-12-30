@@ -31,11 +31,12 @@ else imports it except `Database._open`.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from .db import clean_text, first_line
 
@@ -566,6 +567,18 @@ def more_hidden_commands(conn: sqlite3.Connection) -> None:
         merged = have + [e for e in DEFAULTS["hidden_commands"] if e.lower() not in known]
         conn.execute("UPDATE settings SET value = ? WHERE key = 'hidden_commands'", (json.dumps(merged),))
     conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('v37_hidden_commands', 'true')")
+
+
+def sessions_read_again(conn: sqlite3.Connection, log_name: Callable[[str], str]) -> None:
+    """3.20.1 reads two things of a log it did not before: the name a session was
+    given - the desktop app's have no other - and that it moved to another
+    folder. Once, the sessions that could be either are read again."""
+    if conn.execute("SELECT 1 FROM settings WHERE key = 'v3201_sessions'").fetchone():
+        return
+    for row in conn.execute("SELECT session_id, cwd, path, title FROM claude_sessions").fetchall():
+        if not row["title"] or log_name(row["cwd"]) != os.path.basename(os.path.dirname(row["path"])).lower():
+            conn.execute("UPDATE claude_sessions SET size = 0, mtime = 0 WHERE session_id = ?", (row["session_id"],))
+    conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('v3201_sessions', 'true')")
 
 
 LIBRARY_FOLDER = "Library"

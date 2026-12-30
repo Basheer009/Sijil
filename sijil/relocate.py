@@ -45,7 +45,8 @@ RUNS_KEEP = 10            # whose copies of files are kept; the records stay
 # Claude Code shortens a longer name with a hash of its own.
 LONGEST = 200
 
-_CWD = re.compile(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"')
+# `relocatedCwd`: a session that moved here from another folder says so.
+_CWD = re.compile(rb'"(cwd|relocatedCwd)":\s*"((?:[^"\\]|\\.)*)"')
 
 # What a copy carries of a folder's entry in `.claude.json`: choices, never
 # that it is trusted - Claude Code asks that itself, once.
@@ -235,13 +236,13 @@ def _point(log: Path, run: Run, to: Callable[[str], Optional[str]], target: Opti
     def one(match: re.Match[bytes]) -> bytes:
         nonlocal count
         try:
-            path = to(json.loads(b'"' + match.group(1) + b'"'))
+            path = to(json.loads(b'"' + match.group(2) + b'"'))
         except ValueError:
             return match.group(0)
         if path is None:
             return match.group(0)
         count += 1
-        return b'"cwd":' + json.dumps(path, ensure_ascii=False).encode("utf-8")
+        return b'"' + match.group(1) + b'":' + json.dumps(path, ensure_ascii=False).encode("utf-8")
 
     stat = log.stat()
     out = target or log
@@ -251,7 +252,7 @@ def _point(log: Path, run: Run, to: Callable[[str], Optional[str]], target: Opti
     try:
         with open(log, "rb") as src, open(temp, "wb") as dst:
             for line in src:
-                dst.write(_CWD.sub(one, line) if b'"cwd"' in line else line)
+                dst.write(_CWD.sub(one, line) if b'"cwd"' in line or b'"relocatedCwd"' in line else line)
         os.utime(temp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         if target or count:
             if not target:

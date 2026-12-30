@@ -444,7 +444,12 @@ class App {
       if (pid !== this.pid) return;
       this.overview = overview;
       await this.noteFiled(overview.filed || 0);
-    } catch (error) { this.fail(error); }
+    } catch (error) {
+      if ((error as any)?.status !== 404 || !pid || pid !== this.pid || this.focused) return this.fail(error);
+      // The project went: its only session moved to another folder's (3.20.1).
+      await this.refreshProjects();
+      if (!this.projects.some(p => p.id === pid)) await this.go(this.projects[0]?.id || 0);
+    }
   }
 
   /* What sync filed here (3.16). The server counts, per project, the syncs

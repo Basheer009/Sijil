@@ -118,7 +118,7 @@ def keep(messages: dict[str, dict[str, Any]], found: Optional[tuple[str, dict[st
 
 # An agent's log is finished long before its session is: read once, not at
 # every sync of the session that is still being written to - and one still at
-# work is read on from where it was (3.21).
+# work is read on from where it was (3.20.1).
 _agent_logs: dict[str, tuple[tuple[int, int], logtail.Tail, dict[str, dict[str, Any]]]] = {}
 
 

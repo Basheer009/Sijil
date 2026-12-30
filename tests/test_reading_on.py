@@ -1,4 +1,4 @@
-"""3.21: a sync reads what was added to a log and writes what changed. Whatever
+"""3.20.1: a sync reads what was added to a log and writes what changed. Whatever
 the way a log grew, the notebook must hold what one full read of it gives."""
 
 from __future__ import annotations

@@ -68,7 +68,7 @@ class Dashboard {
   }
 
   /** After a sync that brought something. The charts read all there is, and
-   *  while Claude works a live sync brings something twice a minute (3.21): the
+   *  while Claude works a live sync brings something twice a minute (3.20.1): the
    *  numbers on screen are then renewed every few minutes, and once more when
    *  it is quiet again. A sync the user asked for shows at once. */
   follow(showing: () => boolean) {

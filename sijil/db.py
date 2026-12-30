@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS responses (
 );
 CREATE INDEX IF NOT EXISTS idx_responses_project ON responses(project_id, occurred_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_responses_key ON responses(source_key) WHERE source_key != '';
--- What is only counted is answered from here (3.21). A row's own columns come
+-- What is only counted is answered from here (3.20.1). A row's own columns come
 -- after its text, so a count by model read every response there is, 25 MB of
 -- them. In `_NUMBERS_INDEX`, made once `model` is there.
 
@@ -467,7 +467,7 @@ CREATE TABLE IF NOT EXISTS steps.token_ids (
 # After the `cmd` column exists (3.6): the hidden-commands filter reads only
 # the index - a step's row carries its output, and reading 25,000 of them
 # to look at one short column took the commands view from 0.1 s to 0.9 s.
-# Since 3.21 it holds all that the list of commands reads of a step: without
+# Since 3.20.1 it holds all that the list of commands reads of a step: without
 # `failed` and `title` SQLite went to the rows after all, 220 MB of them.
 _STEPS_INDEX = """
 CREATE INDEX IF NOT EXISTS steps.idx_steps_said ON response_steps(kind, response_id, cmd, at, failed, title);
@@ -830,7 +830,7 @@ class Database:
                 self._snapshot("pre-v2")
             self._conn.executescript(_SCHEMA)
             for fts, _ in _FTS.values():
-                # Until 3.21 any change to a row put its whole text into the
+                # Until 3.20.1 any change to a row put its whole text into the
                 # search index again.
                 was = self._conn.execute("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?",
                                          (f"{fts}_au",)).fetchone()
@@ -907,6 +907,7 @@ class Database:
             legacy.marks_to_tags(self._conn)
             legacy.files_into_notes(self._conn)
             legacy.claude_mem_tab(self._conn)
+            legacy.sessions_read_again(self._conn, _log_name)
             self._conn.commit()
             self._simpler_317(legacy)
 
@@ -1527,7 +1528,7 @@ class Database:
                            model: str, steps: list[dict[str, Any]]) -> None:
         """A turn's steps, as the log reads now. An agent's report arrives in
         a later record than the turn that launched it, so every step is looked
-        at - and only one that says something else is written (3.21): a turn
+        at - and only one that says something else is written (3.20.1): a turn
         of 300 steps that got one more was written again whole, twice a minute."""
         rows = [_step_row(s) for s in steps]
         marks = [hash(r) for r in rows]
@@ -1760,6 +1761,50 @@ class Database:
         """Session id -> (size, mtime) of its log when it was last filed."""
         return {r["session_id"]: (int(r["size"]), float(r["mtime"]))
                 for r in self._all("SELECT session_id, size, mtime FROM claude_sessions")}
+
+    def claude_session_logs(self) -> dict[str, dict[str, Any]]:
+        """Session id -> its folder and its log, as last filed."""
+        return {r["session_id"]: r for r in self._all("SELECT session_id, cwd, path, size, mtime FROM claude_sessions")}
+
+    def follow_session(self, session_id: str, old: str, new: str, project_id: int, pictures: set[str]) -> None:
+        """A session went on in another folder (3.20.1): what was filed of it
+        under the old one's project goes along to `project_id` - not what the
+        user has moved to a project of their own choosing."""
+        link = self._one("SELECT project_id FROM session_links WHERE cwd = ?", (old,)) or {}
+        source = link.get("project_id")
+        if not source or source == project_id:
+            return
+        prefix = f"claude:{session_id}:"
+        with self.batch() as conn:
+            conn.execute("UPDATE responses SET project_id = ? WHERE project_id = ?"
+                         " AND source_key >= ? AND source_key < ? AND source_key != ''",
+                         (project_id, source, prefix, prefix + "\uffff"))
+        for row in self._all("SELECT id, sha FROM media WHERE project_id = ? AND origin = 'claude'", (source,)):
+            if row["sha"] in pictures:
+                self.update_media(row["id"], project_id=project_id)
+
+    def leave_folder(self, cwd: str, forget: bool) -> None:
+        """No session is filed under this folder any more. `forget`: nor will
+        one be again, so its link goes - and the project the sync had made for
+        it, when nothing at all is in it and it still has the name it got."""
+        if self._one("SELECT 1 FROM claude_sessions WHERE cwd = ? LIMIT 1", (cwd,)):
+            return
+        link = self._one("SELECT * FROM session_links WHERE cwd = ?", (cwd,))
+        if not link:
+            return
+        if not forget:
+            # Filed while the log lay with another folder's, it took that name.
+            self._run("UPDATE session_links SET folder = ? WHERE cwd = ?", (re.sub(r"[^A-Za-z0-9]", "-", cwd), cwd))
+            return
+        self._run("DELETE FROM session_links WHERE cwd = ?", (cwd,))
+        project = self.project(int(link["project_id"])) if link["project_id"] else None
+        if not project or project["name"] != link["label"]:
+            return
+        for table in ("session_links", "responses", "notes", "note_folders", "todos", "media", "commands",
+                      "command_groups", "pad_files"):
+            if self._one(f"SELECT 1 FROM {table} WHERE project_id = ? LIMIT 1", (project["id"],)):
+                return
+        self._run("DELETE FROM projects WHERE id = ?", (project["id"],))
 
     def claude_session_paths(self) -> dict[str, str]:
         """Session id -> where its log was when it was last filed."""

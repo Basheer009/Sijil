@@ -350,6 +350,7 @@ def _interesting(line: bytes) -> bool:
         return (b'"agentId"' in line or b'"stdout"' in line or b'"success"' in line
                 or b'"is_error":true' in line or b'"is_error": true' in line)
     return (b'"assistant"' in line or b'"user"' in line or b'"ai-title"' in line
+            or b'"custom-title"' in line or b'"relocated"' in line
             or b"<task-notification>" in line or b"<agent-message" in line
             or b"<cross-session-message" in line)
 
@@ -357,7 +358,7 @@ def _interesting(line: bytes) -> bool:
 class LogReader:
     """One session's log, read a line at a time into its turns.
 
-    It can stop at any line and go on later (3.21): `session()` says what the
+    It can stop at any line and go on later (3.20.1): `session()` says what the
     log holds so far, the turn still open included, and changes nothing. What
     comes later may still belong to an older turn - an agent's report, a reply
     - so a turn's steps are the same objects every time, filled in as they are
@@ -368,7 +369,11 @@ class LogReader:
                  on_image: Optional[Callable[[str], Optional[dict[str, Any]]]] = None) -> None:
         self.path, self.min_chars, self.on_image = path, min_chars, on_image
         self.tail = logtail.Tail()
-        self.cwd = self.title = self.branch = ""
+        # The first folder the log names, the one it says it moved to, and the
+        # one whose logs it lies with, once a record names that.
+        self.cwd = self.moved_to = self.at_home = self._last_cwd = ""
+        # Claude's name for it, and the one it was given.
+        self.title = self.named = self.branch = ""
         self.turns: list[dict[str, Any]] = []
         self.started_at = self.ended_at = 0.0
         self.models: dict[str, int] = {}
@@ -397,11 +402,24 @@ class LogReader:
         """`{session_id, cwd, title, branch, turns, images, ...}`, as the log
         stands: its last turn is taken as if the log ended here."""
         last = self._turn() if self.buffer else None
-        return {"session_id": self.path.stem, "cwd": self.cwd, "title": self.title, "branch": self.branch,
+        return {"session_id": self.path.stem, "cwd": self._ran_in(), "title": self.named or self.title,
+                "branch": self.branch,
                 "turns": [*self.turns, last] if last else list(self.turns),
                 "images": list(self.loose) if last else [*self.loose, *self.images],
                 "path": str(self.path), "models": self.models, "started_at": self.started_at,
                 "ended_at": self.ended_at, "usage": self.count.usage, "start": self.count.start.found()}
+
+    def _ran_in(self) -> str:
+        """The folder the session belongs to (3.20.1). The first its log names,
+        unless it went on in another: Claude's desktop app starts one in a
+        scratch folder of its own, and when a folder is chosen moves the log to
+        that folder's logs. The records from before still name the scratch."""
+        home = self.path.parent.name.lower()
+        for cwd in (self.cwd, self.moved_to, self.at_home):
+            # A worktree inside a hidden folder is not where to file it.
+            if cwd and _folder_key(cwd) == home and (cwd == self.cwd or not is_internal(cwd)):
+                return cwd
+        return self.cwd
 
     def _turn(self) -> Optional[dict[str, Any]]:
         """The turn being read, if it says anything.
@@ -491,14 +509,23 @@ class LogReader:
         kind = record.get("type")
         if kind == "ai-title":
             self.title = record.get("aiTitle") or self.title
+        elif kind == "custom-title":
+            # /rename, and every session of the desktop app.
+            self.named = str(record.get("customTitle") or "")
+        elif kind == "relocated":
+            self.moved_to = str(record.get("relocatedCwd") or "") or self.moved_to
         elif kind in ("attachment", "queue-operation"):
             self._queued(record, kind)
         elif kind in ("user", "assistant") and not record.get("isSidechain"):
             # A side chain is a sub-agent's conversation. They have files of
             # their own under `subagents/`, and inlining them here would file a
             # research agent's scratch work as the user's own notes.
-            if not self.cwd and record.get("cwd"):
-                self.cwd = str(record["cwd"])
+            cwd = record.get("cwd")
+            if cwd and cwd != self._last_cwd:
+                self._last_cwd = cwd
+                self.cwd = self.cwd or str(cwd)
+                if not self.at_home and _folder_key(str(cwd)) == self.path.parent.name.lower():
+                    self.at_home = str(cwd)
             if not self.branch and record.get("gitBranch"):
                 self.branch = str(record["gitBranch"])
             stamp = _epoch(record.get("timestamp"))
@@ -641,7 +668,7 @@ def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
     return reader.session()
 
 
-# The logs of the sessions at work, each where its reading stopped (3.21): a
+# The logs of the sessions at work, each where its reading stopped (3.20.1): a
 # sync of a session that goes on reads what was added, not the 20 MB before it.
 # Only a sync reads on, and it holds BUSY.
 _open_logs: dict[str, tuple[float, LogReader]] = {}
@@ -681,9 +708,22 @@ def _label_for(cwd: str, folder: str) -> str:
     for both a separator and a literal hyphen, so it cannot be reversed. The
     `cwd` recorded inside the session is exact and wins whenever it is there.
     """
+    if is_scratch(cwd):
+        return NO_FOLDER
     if cwd:
         return Path(cwd).name or cwd
     return re.sub(r"^[A-Za-z]--", "", folder).split("-")[-1] or folder
+
+
+NO_FOLDER = "Claude desktop, no folder"
+
+
+def is_scratch(cwd: str) -> bool:
+    """A folder Claude's desktop app made for a session started without one
+    (`%APPDATA%\\Claude\\scratch-workspaces\\...\\scratch-2026-12-28-0a1b2c`).
+    There is one for each session, so they share a project: one named after
+    each would fill the sidebar with names nobody gave."""
+    return "scratch-workspaces" in cwd.replace("\\", "/").lower().split("/")
 
 
 def is_internal(cwd: str, folder: str = "") -> bool:
@@ -753,6 +793,18 @@ def peek_cwd(path: Path, lines: int = 40) -> str:
     return ""
 
 
+def _by_folder(links: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """Claude's name for a folder -> the linked folder. One whose sessions had
+    their logs carried to another's is only a guess at that name."""
+    out: dict[str, str] = {}
+    for cwd, link in links.items():
+        name = link["folder"]
+        own = _folder_key(cwd) == name.lower()
+        if name and (name not in out or own and _folder_key(out[name]) != name.lower()):
+            out[name] = cwd
+    return out
+
+
 def survey(db: Any, rescan_all: bool = False) -> dict[str, Any]:
     """What is on disk and how much of it is new - without writing anything.
 
@@ -769,6 +821,7 @@ def survey(db: Any, rescan_all: bool = False) -> dict[str, Any]:
                 "new_responses": 0, "new_sessions": 0, "read": 0}
 
     links = db.session_links()
+    by_folder = _by_folder(links)
     logged = db.claude_session_files()
     buckets: dict[str, dict[str, Any]] = {}
     read_count = 0
@@ -778,7 +831,7 @@ def survey(db: Any, rescan_all: bool = False) -> dict[str, Any]:
         # Before the file is opened, the only key available is the folder, so a
         # workspace is provisionally keyed by it and merged onto its real `cwd`
         # once one is read. In practice a folder maps to exactly one cwd.
-        guess = next((c for c, link in links.items() if link["folder"] == folder.name), "")
+        guess = by_folder.get(folder.name, "")
         link = links.get(guess, {})
         off = not int(link.get("linked", 0 if is_internal(guess, folder.name) else 1))
         fresh = not off and (rescan_all or _changed(logged, path, mtime, size, link))
@@ -807,7 +860,7 @@ def survey(db: Any, rescan_all: bool = False) -> dict[str, Any]:
             label = link.get("label") or _label_for(guess, folder.name)
             title, new, seen = "", 0, 0
 
-        link = links.get(cwd, link)
+        link = links.get(cwd) or (link if _folder_key(guess) == _folder_key(cwd) else {})
         internal = is_internal(cwd, folder.name)
         bucket = buckets.setdefault(cwd, {
             "cwd": cwd,
@@ -954,7 +1007,8 @@ def _sync(
     follow_moves(db)
     keep_output = bool(db.settings().get("keep_command_output", True))
     links = db.session_links()
-    logged = db.claude_session_files()
+    before = db.claude_session_logs()
+    logged = {sid: (int(r["size"]), float(r["mtime"])) for sid, r in before.items()}
     wanted = set(only) if only else None
     # The Claude folders the wanted workspaces are kept in: a project's own
     # refresh reads only those. It read every log on the machine to keep one
@@ -966,9 +1020,7 @@ def _sync(
     # Group the session files by workspace first: one workspace is then one
     # project resolution, one transaction and one `last_sync` update.
     grouped: dict[str, dict[str, Any]] = {}
-    by_folder: dict[str, str] = {}
-    for cwd, link in links.items():
-        by_folder.setdefault(link["folder"], cwd)
+    by_folder = _by_folder(links)
 
     def off(folder: str) -> bool:
         """Deliberately ignored - its logs are not even listed. A tooling
@@ -980,7 +1032,7 @@ def _sync(
         guess = by_folder.get(folder, "")
         return not int(links.get(guess, {}).get("linked", 0 if is_internal(guess, folder) else 1))
 
-    files = _one_each(_walk(root, off), db.claude_session_paths())
+    files = _one_each(_walk(root, off), {sid: r["path"] for sid, r in before.items()})
     for done, (folder, path, mtime, size) in enumerate(files):
         guess = by_folder.get(folder.name, "")
         link = links.get(guess, {})
@@ -1001,7 +1053,7 @@ def _sync(
             session["turns"] = [{**turn, "steps": [{**found, "output": ""} for found in turn["steps"]]}
                                 for turn in session["turns"]]
         cwd = session["cwd"] or guess or str(folder)
-        link = links.get(cwd, link)
+        link = links.get(cwd) or (link if _folder_key(guess) == _folder_key(cwd) else {})
         if wanted is not None and cwd not in wanted:
             continue
         if wanted is None and not int(link.get(
@@ -1017,6 +1069,7 @@ def _sync(
         bucket["latest"] = max(bucket["latest"], mtime)
 
     created = updated = skipped = pictures = 0
+    moved: list[tuple[str, str]] = []
     report: list[dict[str, Any]] = []
     now = time.time()
     report_to(phase="file", done=0, total=len(grouped), label="")
@@ -1038,6 +1091,17 @@ def _sync(
             else:
                 skipped += turns_here
                 continue
+
+        for session in bucket["sessions"]:
+            was = before.get(session["session_id"])
+            # Its log is no longer where it was, or never was with the folder
+            # it is filed under. A copy that goes on is another matter: the
+            # first is still there, and keeps its turns.
+            if was and was["cwd"] and was["cwd"] != cwd and (
+                    was["path"] == session["path"] or not os.path.exists(was["path"])):
+                moved.append((session["session_id"], was["cwd"]))
+                db.follow_session(session["session_id"], was["cwd"], cwd, int(project_id), {
+                    i["sha"] for i in [*session["images"], *(i for t in session["turns"] for i in t["images"])]})
 
         made = grown = shown = 0
         with db.batch() as conn:
@@ -1127,7 +1191,7 @@ def _sync(
         created += made
         updated += grown
         pictures += shown
-        if made or grown or shown:
+        if made or grown or shown or any(s["session_id"] == sid for sid, _ in moved for s in bucket["sessions"]):
             project = db.project(int(project_id))
             report.append({
                 "cwd": cwd, "label": bucket["label"], "project_id": int(project_id),
@@ -1135,9 +1199,11 @@ def _sync(
                 "created": made, "updated": grown, "images": shown,
             })
 
+    for was in {cwd for _, cwd in moved}:
+        db.leave_folder(was, forget=is_scratch(was))
     report.sort(key=lambda r: r["created"], reverse=True)
     report_to(phase="done", done=len(grouped), total=len(grouped), label="")
-    return {"created": created, "updated": updated, "skipped": skipped, "images": pictures,
+    return {"created": created, "updated": updated + len(moved), "skipped": skipped, "images": pictures,
             "workspaces": report,
             "sessions": sum(len(b["sessions"]) for b in grouped.values())}
 
@@ -1156,7 +1222,7 @@ def follow_moves(db: Any) -> list[dict[str, Any]]:
     offers = dict(db.settings().get("folder_moves") or {})
     for cwd, link in db.session_links().items():
         name, old = Path(cwd).name, link.get("label") or ""
-        if not name or not old or name == old or is_internal(cwd) or not os.path.isdir(cwd):
+        if not name or not old or name == old or is_internal(cwd) or is_scratch(cwd) or not os.path.isdir(cwd):
             continue
         db.upsert_session_link(cwd, label=name)
         project = db.project(int(link["project_id"])) if link.get("project_id") else None
