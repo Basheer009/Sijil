@@ -1,6 +1,7 @@
 # Sijil
 
-**Claude Code deletes your sessions after 30 days. Sijil keeps them, searchable.**
+**Claude Code deletes your sessions after 30 days. Sijil keeps them, searchable,
+and manages your Claude projects.**
 
 ![Sijil: a project's sessions, a search across everything, a note](assets/sijil.gif)
 
@@ -12,6 +13,11 @@ writes to `~/.claude` and files every turn (your prompt, the answer, the
 commands it ran, the agents it launched) under its project, so the record
 fills itself and outlives the cleanup. Next to it you keep what is yours:
 notes, todos, commands worth running again, pictures.
+
+It looks after the projects too: move one, or clean it up, together with its
+Claude data; see its token use and what every session loads before the first
+word; change Claude Code's settings and check its setup for faults. And over
+MCP, Claude can search the notebook itself.
 
 It runs on your machine: one SQLite file you own, no account, no cloud.
 Windows 10 and 11.
