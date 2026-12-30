@@ -24,6 +24,8 @@ function trend(now: number, before: number): Trend {
 
 const s = (n: number) => (n === 1 ? '' : 's');
 
+const LIVE_EVERY = 5 * 60_000;
+
 class Dashboard {
   place = $state<DashPlace>('all');
   data = $state<any>(null);
@@ -58,12 +60,25 @@ class Dashboard {
       const data = await GET(`/api/dashboard?place=${encodeURIComponent(asked)}`);
       // A slow answer for a place the picker has since left - or one a newer
       // load has overtaken - is dropped.
-      if (this.place === asked && ticket === this.ticket) this.data = data;
+      if (this.place === asked && ticket === this.ticket) { this.data = data; this.loadedAt = Date.now(); }
     } catch (error) { if (!quiet) app.fail(error); }
     finally {
       if (ticket === this.ticket) { this.loading = false; this.slow = false; }
     }
   }
+
+  /** After a sync that brought something. The charts read all there is, and
+   *  while Claude works a live sync brings something twice a minute (3.21): the
+   *  numbers on screen are then renewed every few minutes, and once more when
+   *  it is quiet again. A sync the user asked for shows at once. */
+  follow(showing: () => boolean) {
+    const wait = app.syncing && !app.quietSync ? 0 : this.loadedAt + LIVE_EVERY - Date.now();
+    clearTimeout(this.later);
+    if (wait <= 0) this.load({ quiet: true });
+    else this.later = setTimeout(() => { if (showing() && !this.loading) this.load({ quiet: true }); }, wait);
+  }
+  private loadedAt = 0;
+  private later: ReturnType<typeof setTimeout> | undefined;
 
   private ticket = 0;
   /** The load is waiting for a sync to finish. */

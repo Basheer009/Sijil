@@ -43,8 +43,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from . import media, tokens
-from .db import slugify
+from . import logtail, media, tokens
+from .db import slugify, turn_mark
 
 # A turn shorter than this is narration ("Let me look at the tests first"),
 # not a response worth keeping as its own note.
@@ -334,7 +334,7 @@ def _prompt_images(content: Any, on_image: Callable[[str], Optional[dict[str, An
     return out
 
 
-def _interesting(line: str) -> bool:
+def _interesting(line: bytes) -> bool:
     """The cheap gate in front of `json.loads`.
 
     Tool results are most of the bytes in these files and can never be a prompt
@@ -342,77 +342,127 @@ def _interesting(line: str) -> bool:
     is not guaranteed, hence matching the key and the value separately rather
     than one literal.
     """
-    if '"toolUseResult"' in line:
+    if b'"toolUseResult"' in line:
         # Two tool results are worth reading: an agent's (its report) and a
         # command's (its output, since 3.4). File reads - the bulk - are not.
         # A failed command's result is only its error text.
         # And a message's (3.5): whether it went, and where.
-        return ('"agentId"' in line or '"stdout"' in line or '"success"' in line
-                or '"is_error":true' in line or '"is_error": true' in line)
-    return ('"assistant"' in line or '"user"' in line or '"ai-title"' in line
-            or "<task-notification>" in line or "<agent-message" in line
-            or "<cross-session-message" in line)
+        return (b'"agentId"' in line or b'"stdout"' in line or b'"success"' in line
+                or b'"is_error":true' in line or b'"is_error": true' in line)
+    return (b'"assistant"' in line or b'"user"' in line or b'"ai-title"' in line
+            or b"<task-notification>" in line or b"<agent-message" in line
+            or b"<cross-session-message" in line)
 
 
-def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
-                 on_image: Optional[Callable[[str], Optional[dict[str, Any]]]] = None
-                 ) -> dict[str, Any]:
-    """One session file as `{session_id, cwd, title, branch, turns, images}`.
+class LogReader:
+    """One session's log, read a line at a time into its turns.
 
-    Never raises on a malformed line: these files are appended to while they
-    are read, so the last line is routinely half-written.
-
-    With `on_image`, the pictures in each prompt are kept as they are read -
-    written to disk straight away, so a gigabyte of logs never sits in memory
-    as base64 - and a turn carries the ones its prompt showed. `images` holds
-    those whose prompt got no answer worth filing.
+    It can stop at any line and go on later (3.21): `session()` says what the
+    log holds so far, the turn still open included, and changes nothing. What
+    comes later may still belong to an older turn - an agent's report, a reply
+    - so a turn's steps are the same objects every time, filled in as they are
+    told. Whoever takes a session must not write into it.
     """
-    blank = {"session_id": path.stem, "cwd": "", "title": "", "branch": "",
-             "turns": [], "images": [], "path": str(path), "models": {},
-             "started_at": 0.0, "ended_at": 0.0, "usage": {}, "start": None}
 
-    cwd = title = branch = ""
-    turns: list[dict[str, Any]] = []
-    buffer: list[str] = []
-    pending_prompt = ""
-    pending_images: list[dict[str, Any]] = []
-    loose: list[dict[str, Any]] = []
-    first_uuid = ""
-    last_at = 0.0
-    # What Claude did since the prompt, and the model that answered. A step
-    # is found again by its tool call's id when its report arrives - later in
-    # the turn, or turns later for one that ran in the background.
-    steps: list[dict[str, Any]] = []
-    by_tool: dict[str, dict[str, Any]] = {}
-    by_agent: dict[str, dict[str, Any]] = {}
-    # Messages sent to other sessions, oldest first: a reply goes to the
-    # latest one to its sender still waiting for one.
-    sent: list[dict[str, Any]] = []
-    answers: set[str] = set()
-    model = ""
-    models: dict[str, int] = {}
-    started_at = ended_at = 0.0
-    count = tokens.Count(_epoch)
+    def __init__(self, path: Path, min_chars: int = MIN_TURN_CHARS,
+                 on_image: Optional[Callable[[str], Optional[dict[str, Any]]]] = None) -> None:
+        self.path, self.min_chars, self.on_image = path, min_chars, on_image
+        self.tail = logtail.Tail()
+        self.cwd = self.title = self.branch = ""
+        self.turns: list[dict[str, Any]] = []
+        self.started_at = self.ended_at = 0.0
+        self.models: dict[str, int] = {}
+        self.count = tokens.Count(_epoch)
+        # Pictures whose prompt got no answer worth filing.
+        self.loose: list[dict[str, Any]] = []
+        # The turn being read.
+        self.buffer: list[str] = []
+        self.prompt = ""
+        self.images: list[dict[str, Any]] = []
+        self.first_uuid = ""
+        self.last_at = 0.0
+        self.model = ""
+        # What Claude did since the prompt, and the model that answered. A step
+        # is found again by its tool call's id when its report arrives - later in
+        # the turn, or turns later for one that ran in the background.
+        self.steps: list[dict[str, Any]] = []
+        self.by_tool: dict[str, dict[str, Any]] = {}
+        self.by_agent: dict[str, dict[str, Any]] = {}
+        # Messages sent to other sessions, oldest first: a reply goes to the
+        # latest one to its sender still waiting for one.
+        self.sent: list[dict[str, Any]] = []
+        self.answers: set[str] = set()
 
-    def replied(sender: str, address: str, body: str) -> None:
+    def session(self) -> dict[str, Any]:
+        """`{session_id, cwd, title, branch, turns, images, ...}`, as the log
+        stands: its last turn is taken as if the log ended here."""
+        last = self._turn() if self.buffer else None
+        return {"session_id": self.path.stem, "cwd": self.cwd, "title": self.title, "branch": self.branch,
+                "turns": [*self.turns, last] if last else list(self.turns),
+                "images": list(self.loose) if last else [*self.loose, *self.images],
+                "path": str(self.path), "models": self.models, "started_at": self.started_at,
+                "ended_at": self.ended_at, "usage": self.count.usage, "start": self.count.start.found()}
+
+    def _turn(self) -> Optional[dict[str, Any]]:
+        """The turn being read, if it says anything.
+
+        Two things happen here that the naive version got wrong. The blocks are
+        filtered so the answer is not buried under the narration that preceded
+        it, and the key is the turn's *first* message rather than its last -
+        the last one changes every time a session in progress is appended to,
+        which filed the same growing turn again under a new key on every sync.
+        """
+        kept = [b for b in self.buffer if len(b) >= NARRATION_CHARS] or [max(self.buffer, key=len)]
+        text = "\n\n".join(kept).strip()
+        if not text or len(text) < self.min_chars:
+            return None
+        return {
+            "key": self.first_uuid or str(len(self.turns)),
+            "at": self.last_at,
+            "text": text,
+            "prompt": self.prompt[:PROMPT_CHARS],
+            "chars": len(text),
+            "images": self.images,
+            "steps": self.steps,
+            "model": self.model,
+        }
+
+    def _close(self) -> None:
+        """The next prompt came: the turn is done."""
+        if not self.buffer:
+            # Nothing answered yet. The harness often follows a prompt with
+            # records of its own (hook output, reminders) that read as a second
+            # prompt; the pictures still belong to the answer that comes next.
+            # Steps with no answer at all belonged to a turn that said nothing.
+            self.steps = []
+            return
+        turn = self._turn()
+        if turn:
+            self.turns.append(turn)
+        else:
+            self.loose.extend(self.images)
+        self.images, self.buffer, self.steps = [], [], []
+        self.first_uuid = self.model = ""
+
+    def _replied(self, sender: str, address: str, body: str) -> None:
         """A message came in from another session: the reply to the last
         message sent there that has none yet. One that answers nothing is
         only the prompt of the turn it opens."""
         # A reply queued while Claude was busy arrives twice: queued, then
         # as the prompt it becomes.
-        if not body or body in answers:
+        if not body or body in self.answers:
             return
-        answers.add(body)
-        for step in reversed(sent):
+        self.answers.add(body)
+        for step in reversed(self.sent):
             if step["tool"] in (sender, address) and not step["report"]:
                 step["report"] = body[:STEP_CHARS["report"]]
                 return
 
-    def notified(text: str) -> None:
+    def _notified(self, text: str) -> None:
         """A background agent or command finished: its last word, and an
         agent's report, go to the step that launched it, whichever turn."""
         tool_id = _TOOL_USE_ID.search(text)
-        step = by_tool.get(tool_id.group(1).strip()) if tool_id else None
+        step = self.by_tool.get(tool_id.group(1).strip()) if tool_id else None
         if step is None:
             return
         said = _SUMMARY.search(text) or _STATUS.search(text)
@@ -423,197 +473,198 @@ def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
         if result and result.group(1).strip() and not _POINTER.search(result.group(1)):
             step["report"] = result.group(1).strip()[:STEP_CHARS["report"]]
 
-    def flush() -> None:
-        """Close the current turn and keep it if it says anything.
-
-        Two things happen here that the naive version got wrong. The blocks are
-        filtered so the answer is not buried under the narration that preceded
-        it, and the key is the turn's *first* message rather than its last -
-        the last one changes every time a session in progress is appended to,
-        which filed the same growing turn again under a new key on every sync.
-        """
-        nonlocal buffer, first_uuid, pending_images, steps, model
-        if not buffer:
-            # Nothing answered yet. The harness often follows a prompt with
-            # records of its own (hook output, reminders) that read as a second
-            # prompt; the pictures still belong to the answer that comes next.
-            # Steps with no answer at all belonged to a turn that said nothing.
-            steps = []
+    def feed(self, line: bytes) -> None:
+        """One line of the log. A malformed one is passed over."""
+        if not _interesting(line) and not (self.count.start.open and b'"attachment"' in line):
             return
-        kept = [b for b in buffer if len(b) >= NARRATION_CHARS]
-        if not kept and buffer:
-            kept = [max(buffer, key=len)]
-        text = "\n\n".join(kept).strip()
-        if text and len(text) >= min_chars:
-            turns.append({
-                "key": first_uuid or str(len(turns)),
-                "at": last_at,
-                "text": text,
-                "prompt": pending_prompt[:PROMPT_CHARS],
-                "chars": len(text),
-                "images": pending_images,
-                "steps": steps,
-                "model": model,
-            })
-        else:
-            loose.extend(pending_images)
-        pending_images = []
-        buffer = []
-        first_uuid = ""
-        steps = []
-        model = ""
-
-    try:
-        handle = path.open(encoding="utf-8", errors="replace")
-    except OSError:
-        return blank
-
-    with handle:
-        for line in handle:
-            if not _interesting(line) and not (count.start.open and '"attachment"' in line):
-                continue
-            try:
-                record = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(record, dict):
-                continue
-            count.record(record)
-
-            if "toolUseResult" in record:
-                if not record.get("isSidechain"):
-                    tool_id, failed, output = _command_output(record)
-                    step = by_tool.get(tool_id)
-                    if step is not None and step["kind"] == "command":
-                        step["output"], step["failed"] = output, failed
-                        continue
-                    tool_id, result = _message_result(record)
-                    step = by_tool.get(tool_id)
-                    if step is not None and step["kind"] == "message":
-                        said = str(result.get("display") or result.get("message") or "").strip()
-                        step["status"] = said.split("\n")[0][:300]
-                        step["failed"] = not result.get("success")
-                        # A message to an agent wakes it: what it reports
-                        # next answers the message, not its first task.
-                        pin = result.get("pin") if isinstance(result.get("pin"), dict) else {}
-                        agent = str(result.get("resumedAgentId") or pin.get("id") or "")
-                        if agent:
-                            by_agent[agent] = step
-                        continue
-                    tool_id, agent_id, report = _agent_report(record)
-                    if tool_id in by_tool:
-                        if agent_id:
-                            by_agent[agent_id] = by_tool[tool_id]
-                        if report:
-                            by_tool[tool_id]["report"] = report[:STEP_CHARS["report"]]
-                continue
-
-            kind = record.get("type")
-            if kind == "ai-title":
-                title = record.get("aiTitle") or title
-                continue
-            if kind in ("attachment", "queue-operation"):
-                # A notification that arrived while Claude was mid-turn is
-                # queued, not a prompt: only the report is taken from it.
-                queued = (record.get("content") if kind == "queue-operation"
-                          else (record.get("attachment") or {}).get("prompt"))
-                if isinstance(queued, str) and queued.lstrip().startswith("<task-notification>"):
-                    notified(queued)
-                elif isinstance(queued, str) and "<cross-session-message" in queued:
-                    # A session's reply that came while Claude was busy.
-                    sender, body = peer_message(queued)
-                    address = _PEER_FROM.search(queued)
-                    replied(sender, address.group(1) if address else "", body)
-                elif isinstance(queued, str):
-                    # A hand-back that came while Claude was busy.
-                    sender = _AGENT_MESSAGE.match(queued.lstrip())
-                    step = by_agent.get(sender.group(1)) if sender else None
-                    report = _handback_text({"body": queued}) if step is not None else ""
-                    if step is not None and report:
-                        step["report"] = report[:STEP_CHARS["report"]]
-                continue
-            if kind not in ("user", "assistant"):
-                continue
-            if record.get("isSidechain"):
-                # Sub-agent conversations. They have their own files under
-                # `subagents/`, and inlining them here would file a research
-                # agent's scratch work as the user's own notes.
-                continue
-            if not cwd and record.get("cwd"):
-                cwd = str(record["cwd"])
-            if not branch and record.get("gitBranch"):
-                branch = str(record["gitBranch"])
+        try:
+            record = json.loads(line.decode("utf-8", "replace"))
+        except ValueError:
+            return
+        if not isinstance(record, dict):
+            return
+        self.count.record(record)
+        if "toolUseResult" in record:
+            if not record.get("isSidechain"):
+                self._tool_result(record)
+            return
+        kind = record.get("type")
+        if kind == "ai-title":
+            self.title = record.get("aiTitle") or self.title
+        elif kind in ("attachment", "queue-operation"):
+            self._queued(record, kind)
+        elif kind in ("user", "assistant") and not record.get("isSidechain"):
+            # A side chain is a sub-agent's conversation. They have files of
+            # their own under `subagents/`, and inlining them here would file a
+            # research agent's scratch work as the user's own notes.
+            if not self.cwd and record.get("cwd"):
+                self.cwd = str(record["cwd"])
+            if not self.branch and record.get("gitBranch"):
+                self.branch = str(record["gitBranch"])
             stamp = _epoch(record.get("timestamp"))
             if stamp:
-                started_at = started_at or stamp
-                ended_at = stamp
-
+                self.started_at = self.started_at or stamp
+                self.ended_at = stamp
             if kind == "user":
-                content = record.get("message", {}).get("content")
-                said = _text_blocks(content)
-                if said.startswith("<task-notification>"):
-                    notified(said)
-                origin = record.get("origin")
-                handback = origin if isinstance(origin, dict) and origin.get("handback") else None
-                if (isinstance(origin, dict) and origin.get("kind") == "peer" and not handback
-                        and origin.get("body")):
-                    replied(str(origin.get("name") or ""), str(origin.get("from") or ""),
-                            str(origin.get("body") or "").strip())
-                if handback and str(handback.get("from") or "") in by_agent:
-                    # Newer Claude Code hands an agent's report back as a
-                    # message of its own; the notification then only says so.
-                    step = by_agent[str(handback["from"])]
-                    report = _handback_text(handback)
-                    if report:
-                        step["report"] = report[:STEP_CHARS["report"]]
-                if record.get("isMeta") and not handback:
-                    # Claude Code names the file a pasted image came from in a
-                    # record of its own, after the prompt. It is not a prompt:
-                    # read as one, it replaced the question on the card with
-                    # "[Image: source: C:\...png]".
-                    named = _IMAGE_SOURCE.findall(_text_blocks(content))
-                    if named and not _IMAGE_SOURCE.sub("", _text_blocks(content)).strip():
-                        unnamed = [i for i in pending_images if not i["source_path"]]
-                        for image, source in zip(unnamed, named):
-                            image["source_path"] = source.strip()
-                        continue
-                if _is_prompt(record):
-                    flush()
-                    pending_prompt = clean_prompt(_text_blocks(content))
-                    if handback:
-                        # Not the user: the card says whose report it was.
-                        who = by_agent.get(str(handback.get("from") or ""), {}).get("title")
-                        pending_prompt = (f'(Agent "{who}" reported back)' if who
-                                          else "(an agent reported back)")
-                    if on_image:
-                        pending_images = pending_images + _prompt_images(
-                            content, on_image, _epoch(record.get("timestamp")))
+                self._user(record, stamp)
             else:
-                message = record.get("message", {})
-                found = _steps_in(message.get("content"), stamp)
-                for step in found:
-                    steps.append(step)
-                    if step["id"]:
-                        by_tool[step["id"]] = step
-                    if step["kind"] == "message":
-                        sent.append(step)
-                answered_by = str(message.get("model") or "")
-                if answered_by and not answered_by.startswith("<"):
-                    # `<synthetic>` is the harness speaking, not a model.
-                    model = answered_by
-                    models[answered_by] = models.get(answered_by, 0) + 1
-                text = _text_blocks(message.get("content"))
-                if text:
-                    buffer.append(text)
-                    if not first_uuid:
-                        first_uuid = record.get("uuid") or ""
-                    last_at = _epoch(record.get("timestamp")) or last_at
+                self._assistant(record, stamp)
 
-    flush()
-    loose.extend(pending_images)
-    return {"session_id": path.stem, "cwd": cwd, "title": title, "branch": branch,
-            "turns": turns, "images": loose, "path": str(path), "models": models,
-            "started_at": started_at, "ended_at": ended_at, "usage": count.usage, "start": count.start.found()}
+    def _tool_result(self, record: dict[str, Any]) -> None:
+        tool_id, failed, output = _command_output(record)
+        step = self.by_tool.get(tool_id)
+        if step is not None and step["kind"] == "command":
+            step["output"], step["failed"] = output, failed
+            return
+        tool_id, result = _message_result(record)
+        step = self.by_tool.get(tool_id)
+        if step is not None and step["kind"] == "message":
+            said = str(result.get("display") or result.get("message") or "").strip()
+            step["status"] = said.split("\n")[0][:300]
+            step["failed"] = not result.get("success")
+            # A message to an agent wakes it: what it reports
+            # next answers the message, not its first task.
+            pin = result.get("pin") if isinstance(result.get("pin"), dict) else {}
+            agent = str(result.get("resumedAgentId") or pin.get("id") or "")
+            if agent:
+                self.by_agent[agent] = step
+            return
+        tool_id, agent_id, report = _agent_report(record)
+        if tool_id in self.by_tool:
+            if agent_id:
+                self.by_agent[agent_id] = self.by_tool[tool_id]
+            if report:
+                self.by_tool[tool_id]["report"] = report[:STEP_CHARS["report"]]
+
+    def _queued(self, record: dict[str, Any], kind: str) -> None:
+        """A notification that arrived while Claude was mid-turn is queued, not
+        a prompt: only the report is taken from it."""
+        queued = (record.get("content") if kind == "queue-operation"
+                  else (record.get("attachment") or {}).get("prompt"))
+        if not isinstance(queued, str):
+            return
+        if queued.lstrip().startswith("<task-notification>"):
+            self._notified(queued)
+        elif "<cross-session-message" in queued:
+            # A session's reply that came while Claude was busy.
+            sender, body = peer_message(queued)
+            address = _PEER_FROM.search(queued)
+            self._replied(sender, address.group(1) if address else "", body)
+        else:
+            # A hand-back that came while Claude was busy.
+            found = _AGENT_MESSAGE.match(queued.lstrip())
+            step = self.by_agent.get(found.group(1)) if found else None
+            report = _handback_text({"body": queued}) if step is not None else ""
+            if step is not None and report:
+                step["report"] = report[:STEP_CHARS["report"]]
+
+    def _user(self, record: dict[str, Any], stamp: float) -> None:
+        content = record.get("message", {}).get("content")
+        said = _text_blocks(content)
+        if said.startswith("<task-notification>"):
+            self._notified(said)
+        origin = record.get("origin")
+        handback = origin if isinstance(origin, dict) and origin.get("handback") else None
+        if (isinstance(origin, dict) and origin.get("kind") == "peer" and not handback
+                and origin.get("body")):
+            self._replied(str(origin.get("name") or ""), str(origin.get("from") or ""),
+                          str(origin.get("body") or "").strip())
+        if handback and str(handback.get("from") or "") in self.by_agent:
+            # Newer Claude Code hands an agent's report back as a
+            # message of its own; the notification then only says so.
+            report = _handback_text(handback)
+            if report:
+                self.by_agent[str(handback["from"])]["report"] = report[:STEP_CHARS["report"]]
+        if record.get("isMeta") and not handback:
+            # Claude Code names the file a pasted image came from in a
+            # record of its own, after the prompt. It is not a prompt:
+            # read as one, it replaced the question on the card with
+            # "[Image: source: C:\...png]".
+            named = _IMAGE_SOURCE.findall(said)
+            if named and not _IMAGE_SOURCE.sub("", said).strip():
+                unnamed = [i for i in self.images if not i["source_path"]]
+                for image, source in zip(unnamed, named):
+                    image["source_path"] = source.strip()
+                return
+        if not _is_prompt(record):
+            return
+        self._close()
+        self.prompt = clean_prompt(said)
+        if handback:
+            # Not the user: the card says whose report it was.
+            who = self.by_agent.get(str(handback.get("from") or ""), {}).get("title")
+            self.prompt = f'(Agent "{who}" reported back)' if who else "(an agent reported back)"
+        if self.on_image:
+            self.images = self.images + _prompt_images(content, self.on_image, stamp)
+
+    def _assistant(self, record: dict[str, Any], stamp: float) -> None:
+        message = record.get("message", {})
+        for step in _steps_in(message.get("content"), stamp):
+            self.steps.append(step)
+            if step["id"]:
+                self.by_tool[step["id"]] = step
+            if step["kind"] == "message":
+                self.sent.append(step)
+        answered_by = str(message.get("model") or "")
+        if answered_by and not answered_by.startswith("<"):
+            # `<synthetic>` is the harness speaking, not a model.
+            self.model = answered_by
+            self.models[answered_by] = self.models.get(answered_by, 0) + 1
+        text = _text_blocks(message.get("content"))
+        if text:
+            self.buffer.append(text)
+            if not self.first_uuid:
+                self.first_uuid = record.get("uuid") or ""
+            self.last_at = stamp or self.last_at
+
+
+def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,
+                 on_image: Optional[Callable[[str], Optional[dict[str, Any]]]] = None
+                 ) -> dict[str, Any]:
+    """One session file, whole, as `LogReader.session` gives it.
+
+    Never raises on a malformed line: these files are appended to while they
+    are read, so the last line is routinely half-written.
+
+    With `on_image`, the pictures in each prompt are kept as they are read -
+    written to disk straight away, so a gigabyte of logs never sits in memory
+    as base64 - and a turn carries the ones its prompt showed. `images` holds
+    those whose prompt got no answer worth filing.
+    """
+    reader = LogReader(path, min_chars, on_image)
+    try:
+        with path.open("rb", buffering=logtail.BUFFER) as handle:
+            for line in reader.tail.lines(handle):
+                reader.feed(line)
+    except OSError:
+        return LogReader(path).session()
+    return reader.session()
+
+
+# The logs of the sessions at work, each where its reading stopped (3.21): a
+# sync of a session that goes on reads what was added, not the 20 MB before it.
+# Only a sync reads on, and it holds BUSY.
+_open_logs: dict[str, tuple[float, LogReader]] = {}
+# Seconds since a log was last written to: a session quiet for longer is let
+# go, and read whole once should it go on.
+_AT_WORK = 3600
+
+
+def read_on(path: Path, afresh: bool = False) -> dict[str, Any]:
+    """The session of a log a sync may have read before, with what was added
+    since. The same as reading it whole, which it does when it cannot tell.
+    Raises OSError when the log cannot be read now."""
+    _, reader = _open_logs.pop(str(path), (0.0, None))
+    with path.open("rb", buffering=logtail.BUFFER) as handle:
+        written = os.fstat(handle.fileno()).st_mtime
+        if reader is None or afresh or not reader.tail.follows(handle):
+            reader = LogReader(path, on_image=_keep_image)
+        for line in reader.tail.lines(handle):
+            reader.feed(line)
+    _open_logs[str(path)] = (written, reader)
+    for quiet in [p for p, (at, _) in _open_logs.items() if time.time() - at > _AT_WORK]:
+        del _open_logs[quiet]
+    return reader.session()
 
 
 def _keep_image(data: str) -> Optional[dict[str, Any]]:
@@ -651,8 +702,9 @@ def is_internal(cwd: str, folder: str = "") -> bool:
     return "--" in re.sub(r"^[A-Za-z]--", "", folder)
 
 
-def _walk(root: Path) -> list[tuple[Path, Path, float, int]]:
-    """Every top-level session file as `(folder, path, mtime, size)`.
+def _walk(root: Path, skip: Callable[[str], bool] = lambda folder: False) -> list[tuple[Path, Path, float, int]]:
+    """Every top-level session file as `(folder, path, mtime, size)`, without
+    the folders `skip` names.
 
     Top level only: `subagents/` holds sub-agent logs and plugins keep their own
     conversations in sibling folders, and neither is what the user said.
@@ -661,7 +713,7 @@ def _walk(root: Path) -> list[tuple[Path, Path, float, int]]:
     if not root.is_dir():
         return out
     for folder in sorted(root.iterdir()):
-        if not folder.is_dir():
+        if skip(folder.name) or not folder.is_dir():
             continue
         for path in sorted(folder.glob("*.jsonl")):
             try:
@@ -914,32 +966,40 @@ def _sync(
     # Group the session files by workspace first: one workspace is then one
     # project resolution, one transaction and one `last_sync` update.
     grouped: dict[str, dict[str, Any]] = {}
-    files = _one_each(_walk(root), db.claude_session_paths())
+    by_folder: dict[str, str] = {}
+    for cwd, link in links.items():
+        by_folder.setdefault(link["folder"], cwd)
+
+    def off(folder: str) -> bool:
+        """Deliberately ignored - its logs are not even listed. A tooling
+        folder with no link yet is off too: claude-mem's observer keeps
+        thousands of logs, and every launch read them all only to drop them
+        (3.5 s)."""
+        if wanted_folders is not None:
+            return folder not in wanted_folders and folder.lower() not in wanted_folders
+        guess = by_folder.get(folder, "")
+        return not int(links.get(guess, {}).get("linked", 0 if is_internal(guess, folder) else 1))
+
+    files = _one_each(_walk(root, off), db.claude_session_paths())
     for done, (folder, path, mtime, size) in enumerate(files):
-        if wanted_folders is not None and folder.name not in wanted_folders \
-                and folder.name.lower() not in wanted_folders:
-            continue
-        guess = next((c for c, link in links.items() if link["folder"] == folder.name), "")
+        guess = by_folder.get(folder.name, "")
         link = links.get(guess, {})
         report_to(phase="read", done=done, total=len(files),
                   label=link.get("label") or _label_for("", folder.name))
-        default_linked = 0 if is_internal(guess, folder.name) else 1
-        # Deliberately ignored - do not even read it. A tooling folder with no
-        # link yet is off too: claude-mem's observer keeps thousands of logs, and
-        # every launch read them all only to drop them (3.5 s).
-        if wanted is None and not int(link.get("linked", default_linked)):
-            continue
         if not rescan_all and not _changed(logged, path, mtime, size, link):
             continue
 
-        session = read_session(path, on_image=_keep_image)
+        try:
+            session = read_on(path, afresh=rescan_all)
+        except OSError:
+            continue        # held by something just now: the next sync tries again
         session["size"], session["mtime"] = size, mtime
         # Its agents wrote logs of their own. A message in both is the session's.
         session["usage"] = {**tokens.of_agents(path, _epoch), **session["usage"]}
         if not keep_output:
-            for turn in session["turns"]:
-                for found in turn["steps"]:
-                    found["output"] = ""
+            # In copies: the reader goes on with its own.
+            session["turns"] = [{**turn, "steps": [{**found, "output": ""} for found in turn["steps"]]}
+                                for turn in session["turns"]]
         cwd = session["cwd"] or guess or str(folder)
         link = links.get(cwd, link)
         if wanted is not None and cwd not in wanted:
@@ -992,8 +1052,13 @@ def _sync(
 
             for session in bucket["sessions"]:
                 prefix = f"claude:{session['session_id']}:"
-                known = db.response_keys(prefix)
-                buried = db.tombstoned_keys(prefix)
+                # What the log said of a turn the last time is in the notebook
+                # already, or was deleted there: only the others are looked at.
+                turns = [(prefix + str(turn["key"]), turn, turn_mark(turn)) for turn in session["turns"]]
+                news = [t for t in turns if rescan_all or db.turns_filed.get(t[0]) != t[2]]
+                skipped += len(turns) - len(news)
+                known = db.response_keys(prefix, [key for key, _, _ in news]) if news else {}
+                buried = db.tombstoned_keys(prefix) if news else set()
                 show(session.get("images", []), None)
                 models = session.get("models") or {}
                 db.upsert_claude_session(
@@ -1005,8 +1070,8 @@ def _sync(
                     ended_at=session.get("ended_at") or 0.0, path=session["path"],
                     size=session.get("size", 0), mtime=session.get("mtime", 0.0))
                 db.set_token_use(conn, session["session_id"], session["usage"], session["start"])
-                for turn in session["turns"]:
-                    key = prefix + str(turn["key"])
+                for key, turn, mark in news:
+                    db.turns_filed[key] = mark
                     if key in buried:
                         # Deleted here on purpose. The transcript still holds it
                         # and always will, so without this it would come back on
@@ -1017,12 +1082,13 @@ def _sync(
                         chars, has_prompt = known[key]
                         # The session this runs inside is still being written
                         # to: its last turn gets longer between syncs, and the
-                        # response follows it rather than holding half an answer.
+                        # response follows it rather than holding half an answer,
+                        # and is of the time that answer ended.
                         if turn["chars"] > chars:
                             conn.execute(
-                                "UPDATE responses SET body = ?, char_count = ?, updated_at = ?"
+                                "UPDATE responses SET body = ?, char_count = ?, occurred_at = ?, updated_at = ?"
                                 " WHERE source_key = ? AND source_key != ''",
-                                (turn["text"], turn["chars"], now, key))
+                                (turn["text"], turn["chars"], turn["at"] or now, now, key))
                             grown += 1
                         elif not has_prompt and turn["prompt"]:
                             conn.execute("UPDATE responses SET prompt = ?"

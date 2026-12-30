@@ -34,6 +34,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from . import logtail
+
 # Dollars per million tokens: input, output, and what reading from the cache
 # costs. Writing to it is 1.25 x input for five minutes, 2 x for an hour.
 # https://platform.claude.com/docs/en/about-claude/pricing
@@ -115,8 +117,9 @@ def keep(messages: dict[str, dict[str, Any]], found: Optional[tuple[str, dict[st
 
 
 # An agent's log is finished long before its session is: read once, not at
-# every sync of the session that is still being written to.
-_agent_logs: dict[str, tuple[int, int, dict[str, dict[str, Any]]]] = {}
+# every sync of the session that is still being written to - and one still at
+# work is read on from where it was (3.21).
+_agent_logs: dict[str, tuple[tuple[int, int], logtail.Tail, dict[str, dict[str, Any]]]] = {}
 
 
 def of_agents(log: Path, epoch: Callable[[Any], float]) -> dict[str, dict[str, Any]]:
@@ -129,27 +132,35 @@ def of_agents(log: Path, epoch: Callable[[Any], float]) -> dict[str, dict[str, A
     for path in sorted(folder.rglob("*.jsonl")):
         try:
             stat = path.stat()
+            stamp = (stat.st_size, stat.st_mtime_ns)
             known = _agent_logs.get(str(path))
-            if known is None or known[:2] != (stat.st_size, stat.st_mtime_ns):
-                found: dict[str, dict[str, Any]] = {}
-                with path.open(encoding="utf-8", errors="replace") as handle:
-                    for line in handle:
-                        if '"usage"' not in line or '"assistant"' not in line:
-                            continue
-                        try:
-                            record = json.loads(line)
-                        except ValueError:
-                            continue
-                        if isinstance(record, dict) and record.get("type") == "assistant":
-                            keep(found, of_message(record, epoch(record.get("timestamp")), True))
-                if len(_agent_logs) > 2000:
-                    _agent_logs.clear()
-                known = _agent_logs[str(path)] = (stat.st_size, stat.st_mtime_ns, found)
+            if known is None or known[0] != stamp:
+                known = _agent_logs[str(path)] = (stamp, *_read_agent(path, known, epoch))
         except OSError:
+            _agent_logs.pop(str(path), None)
             continue
         for mid, row in known[2].items():
             keep(out, (mid, row))
+    if len(_agent_logs) > 2000:
+        _agent_logs.clear()
     return out
+
+
+def _read_agent(path: Path, known: Optional[tuple[Any, logtail.Tail, dict[str, dict[str, Any]]]],
+                epoch: Callable[[Any], float]) -> tuple[logtail.Tail, dict[str, dict[str, Any]]]:
+    """An agent's log, or what was added to it since `known`."""
+    with path.open("rb", buffering=logtail.BUFFER) as handle:
+        tail, found = known[1:] if known and known[1].follows(handle) else (logtail.Tail(), {})
+        for line in tail.lines(handle):
+            if b'"usage"' not in line or b'"assistant"' not in line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(record, dict) and record.get("type") == "assistant":
+                keep(found, of_message(record, epoch(record.get("timestamp")), True))
+    return tail, found
 
 
 class Start:
@@ -236,7 +247,7 @@ def count_log(path: Path, epoch: Callable[[Any], float]) -> Count:
     """A log read for its tokens alone, skipping all that is not about them:
     for the sessions filed before Sijil counted (3.20)."""
     out = Count(epoch)
-    with path.open("rb") as handle:
+    with path.open("rb", buffering=logtail.BUFFER) as handle:
         for line in handle:
             if b'"usage"' in line and b'"assistant"' in line or out.start.open and (
                     b'"attachment"' in line or b'"user"' in line and b'"toolUseResult"' not in line):

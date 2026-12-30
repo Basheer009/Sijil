@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS responses (
 );
 CREATE INDEX IF NOT EXISTS idx_responses_project ON responses(project_id, occurred_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_responses_key ON responses(source_key) WHERE source_key != '';
+-- What is only counted is answered from here (3.21). A row's own columns come
+-- after its text, so a count by model read every response there is, 25 MB of
+-- them. In `_NUMBERS_INDEX`, made once `model` is there.
 
 -- What Claude did in each turn lives in a file of its own: _STEPS_SCHEMA.
 
@@ -173,6 +176,7 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS idx_notes_project ON notes(project_id, archived, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notes_source ON notes(source_response_id);
+CREATE INDEX IF NOT EXISTS idx_notes_folder ON notes(folder_id, archived, updated_at);
 
 -- `project_id IS NULL` is the General list.
 CREATE TABLE IF NOT EXISTS todos (
@@ -449,6 +453,7 @@ CREATE TABLE IF NOT EXISTS steps.response_steps (
 );
 CREATE INDEX IF NOT EXISTS steps.idx_steps_response ON response_steps(response_id, ord);
 CREATE INDEX IF NOT EXISTS steps.idx_steps_kind ON response_steps(kind, response_id);
+CREATE INDEX IF NOT EXISTS steps.idx_steps_output ON response_steps(kind) WHERE output != '';
 
 -- Which session a message was counted in (3.20): the same one stands in the
 -- log of a copied or forked conversation too. Both are digests (`_short`).
@@ -462,12 +467,32 @@ CREATE TABLE IF NOT EXISTS steps.token_ids (
 # After the `cmd` column exists (3.6): the hidden-commands filter reads only
 # the index - a step's row carries its output, and reading 25,000 of them
 # to look at one short column took the commands view from 0.1 s to 0.9 s.
+# Since 3.21 it holds all that the list of commands reads of a step: without
+# `failed` and `title` SQLite went to the rows after all, 220 MB of them.
 _STEPS_INDEX = """
-CREATE INDEX IF NOT EXISTS steps.idx_steps_cmd ON response_steps(kind, response_id, cmd, at);
+CREATE INDEX IF NOT EXISTS steps.idx_steps_said ON response_steps(kind, response_id, cmd, at, failed, title);
+DROP INDEX IF EXISTS steps.idx_steps_cmd;
 """
+_NUMBERS_INDEX = ("CREATE INDEX IF NOT EXISTS idx_responses_numbers"
+                  " ON responses(project_id, occurred_at DESC, model, source_key)")
 
-_STEP_COLUMNS = ("id, response_id, ord, kind, tool, title, body, background, status, report,"
-                 " output, failed, at")
+_STEP_SAYS = "kind, tool, title, body, background, status, report, output, failed, at"
+_STEP_COLUMNS = f"id, response_id, ord, {_STEP_SAYS}"
+
+
+def _step_row(s: dict[str, Any]) -> tuple[Any, ...]:
+    """A step as its row has it, in the order of `_STEP_SAYS`."""
+    return (s["kind"], s.get("tool", ""), s.get("title", ""), s.get("body", ""), 1 if s.get("background") else 0,
+            s.get("status", ""), s.get("report", ""), s.get("output", ""), 1 if s.get("failed") else 0,
+            float(s.get("at") or 0))
+
+
+def turn_mark(turn: dict[str, Any]) -> int:
+    """A turn of a session as one number, to tell whether the log says
+    anything new of it. Good for this run of Sijil only."""
+    return hash((turn["chars"], turn["prompt"], turn.get("model", ""),
+                 tuple((i["sha"], i["source_path"]) for i in turn.get("images", [])),
+                 tuple(_step_row(s) for s in turn.get("steps", []))))
 
 
 def _fts_schema() -> str:
@@ -487,7 +512,7 @@ END;
 CREATE TRIGGER IF NOT EXISTS {fts}_ad AFTER DELETE ON {table} BEGIN
     INSERT INTO {fts}({fts}, rowid, {names}) VALUES ('delete', old.id, {old});
 END;
-CREATE TRIGGER IF NOT EXISTS {fts}_au AFTER UPDATE ON {table} BEGIN
+CREATE TRIGGER IF NOT EXISTS {fts}_au AFTER UPDATE OF {names} ON {table} BEGIN
     INSERT INTO {fts}({fts}, rowid, {names}) VALUES ('delete', old.id, {old});
     INSERT INTO {fts}(rowid, {names}) VALUES (new.id, {new});
 END;""")
@@ -774,7 +799,17 @@ class Database:
         self.formats: dict[str, int] = {}
         self._open()
 
+    def forget_written(self) -> None:
+        """Take nothing as written already: the next sync looks at the rows."""
+        # By source key: a turn as it was last filed (`sessions._sync`).
+        self.turns_filed: dict[str, int] = {}
+        # By response: its model and counts, and a mark for each of its steps.
+        self._steps_written: dict[int, tuple[tuple[Any, ...], list[int]]] = {}
+        # By session: its messages it was counted for, and those another was.
+        self._tokens_mine: dict[str, tuple[set[int], set[int]]] = {}
+
     def _open(self) -> None:
+        self.forget_written()
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.create_function("command_words", 1, lambda b: command_words(str(b or "")),
@@ -794,6 +829,13 @@ class Database:
                 # Snapshot the v1 file before a single row of it changes.
                 self._snapshot("pre-v2")
             self._conn.executescript(_SCHEMA)
+            for fts, _ in _FTS.values():
+                # Until 3.21 any change to a row put its whole text into the
+                # search index again.
+                was = self._conn.execute("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?",
+                                         (f"{fts}_au",)).fetchone()
+                if was and "UPDATE OF" not in was[0]:
+                    self._conn.execute(f"DROP TRIGGER {fts}_au")
             self._conn.executescript(_fts_schema())
             # Columns added after a table first shipped. `CREATE TABLE IF NOT
             # EXISTS` never alters a table that is already there.
@@ -822,6 +864,7 @@ class Database:
                 have = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
                 if have and column not in have:
                     self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+            self._conn.execute(_NUMBERS_INDEX)
             # 2.5.0 marked a Scratch folder with `role` and kept scratchpad
             # files as notes; 2.5.1 has neither (see legacy.py).
             legacy.undo_250(self._conn)
@@ -975,6 +1018,7 @@ class Database:
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
+                self.forget_written()
                 raise
 
     @staticmethod
@@ -1481,22 +1525,44 @@ class Database:
 
     def set_response_steps(self, conn: sqlite3.Connection, response_id: int,
                            model: str, steps: list[dict[str, Any]]) -> None:
-        """A turn's steps, as the log reads now - replaced whole: an agent's
-        report arrives in a later record than the turn that launched it."""
-        conn.execute("DELETE FROM steps.response_steps WHERE response_id = ?", (response_id,))
-        conn.executemany(
-            "INSERT INTO steps.response_steps(response_id, ord, kind, tool, title, body, background,"
-            " status, report, output, failed, at, cmd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [(response_id, n, s["kind"], s.get("tool", ""), s.get("title", ""), s.get("body", ""),
-              1 if s.get("background") else 0, s.get("status", ""), s.get("report", ""),
-              s.get("output", ""), 1 if s.get("failed") else 0,
-              float(s.get("at") or 0),
-              command_words(s.get("body", "")) if s["kind"] == "command" else None)
-             for n, s in enumerate(steps)])
-        conn.execute(
-            "UPDATE responses SET model = ?, commands = ?, agents = ?, messages = ? WHERE id = ?",
-            (model, *(sum(1 for s in steps if s["kind"] == k) for k in ("command", "agent", "message")),
-             response_id))
+        """A turn's steps, as the log reads now. An agent's report arrives in
+        a later record than the turn that launched it, so every step is looked
+        at - and only one that says something else is written (3.21): a turn
+        of 300 steps that got one more was written again whole, twice a minute."""
+        rows = [_step_row(s) for s in steps]
+        marks = [hash(r) for r in rows]
+        head = (model, *(sum(1 for s in steps if s["kind"] == k) for k in ("command", "agent", "message")))
+        had_head, had = self._steps_written.get(response_id) or self._steps_there(conn, response_id)
+        for n, row in enumerate(rows):
+            if n < len(had) and had[n] == marks[n]:
+                continue
+            if n < len(had):
+                conn.execute("DELETE FROM steps.response_steps WHERE response_id = ? AND ord = ?", (response_id, n))
+            conn.execute(
+                f"INSERT INTO steps.response_steps(response_id, ord, {_STEP_SAYS}, cmd)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (response_id, n, *row, command_words(row[3]) if row[0] == "command" else None))
+        if len(had) > len(rows):
+            conn.execute("DELETE FROM steps.response_steps WHERE response_id = ? AND ord >= ?",
+                         (response_id, len(rows)))
+        if had_head != head:
+            conn.execute("UPDATE responses SET model = ?, commands = ?, agents = ?, messages = ? WHERE id = ?",
+                         (*head, response_id))
+        if len(self._steps_written) > 5000:
+            self._steps_written.clear()
+        self._steps_written[response_id] = (head, marks)
+
+    def _steps_there(self, conn: sqlite3.Connection, response_id: int) -> tuple[tuple[Any, ...], list[int]]:
+        """What the notebook holds of a turn's steps, as `set_response_steps`
+        compares it. Steps numbered with a gap count as none."""
+        head = conn.execute("SELECT model, commands, agents, messages FROM responses WHERE id = ?",
+                            (response_id,)).fetchone()
+        rows = conn.execute(f"SELECT ord, {_STEP_SAYS} FROM steps.response_steps WHERE response_id = ? ORDER BY ord",
+                            (response_id,)).fetchall()
+        if [r[0] for r in rows] != list(range(len(rows))):
+            conn.execute("DELETE FROM steps.response_steps WHERE response_id = ?", (response_id,))
+            rows = []
+        return tuple(head or ()), [hash(tuple(r)[1:]) for r in rows]
 
     def _command_where(self, project_id: Optional[int], since: float, query: str,
                        session: str) -> tuple[str, list[Any]]:
@@ -1562,12 +1628,17 @@ class Database:
         words = [w.lower() for w in (query or "").split()[:8]]
         seen: dict[str, dict[str, Any]] = {}
         lines = hidden = 0
+        # Every project's: the steps' index alone. A place's: its responses
+        # first, or SQLite looks up the response of every step there is.
+        joined = ("FROM responses r CROSS JOIN steps.response_steps s ON s.response_id = r.id" if args
+                  else "FROM steps.response_steps s")
         for row in self._all(
-                f"SELECT s.id, s.cmd, s.title, s.failed, {_STEP_WHEN} AS at {_STEPS_JOINED}"
-                f" WHERE {condition} ORDER BY at DESC, s.id DESC", args):
+                # In no order: sorting them all took a temporary file of 14 MB.
+                f"SELECT s.id, s.cmd, s.title, s.failed, {_STEP_WHEN if args else 's.at'} AS at {joined}"
+                f" WHERE {condition}", args):
             lines += 1
             kept = False
-            for part in (row["cmd"] or "").split("\n"):
+            for nth, part in enumerate((row["cmd"] or "").split("\n")):
                 if not part or part.split(" ", 1)[0] in ones or any(part == e or part.startswith(e + " ") for e in many):
                     continue
                 kept = True
@@ -1576,10 +1647,12 @@ class Database:
                 key = cmdline.reuse_key(part)
                 got = seen.get(key)
                 if got is None:
-                    got = seen[key] = {"key": key, "step": row["id"], "n": 0, "failed": 0, "at": row["at"],
-                                       "last_failed": row["failed"],
-                                       # Claude describes a line, not each command in it.
-                                       "alone": "\n" not in (row["cmd"] or "")}
+                    got = seen[key] = {"key": key, "step": 0, "n": 0, "failed": 0, "at": -1.0}
+                if (row["at"], row["id"]) > (got["at"], got["step"]):
+                    # The last time it ran speaks for it.
+                    got.update(step=row["id"], at=row["at"], nth=nth, last_failed=row["failed"],
+                               # Claude describes a line, not each command in it.
+                               alone="\n" not in (row["cmd"] or ""))
                 got["n"] += 1
                 got["failed"] += int(row["failed"])
             hidden += 0 if kept else 1
@@ -1590,9 +1663,9 @@ class Database:
             apart = len(found) - len(repeated)
             found = repeated
         if sort == "recent":
-            found.sort(key=lambda c: -float(c["at"] or 0))
+            found.sort(key=lambda c: (-float(c["at"] or 0), -c["step"], c["nth"]))
         else:
-            found.sort(key=lambda c: (-c["n"], -float(c["at"] or 0)))
+            found.sort(key=lambda c: (-c["n"], -float(c["at"] or 0), -c["step"], c["nth"]))
         page = found[int(offset):int(offset) + int(limit)]
         details = {r["id"]: r for r in self._all(
             f"SELECT s.id, s.body, s.title, s.tool, s.output, s.status, s.background, s.response_id,"
@@ -1606,6 +1679,7 @@ class Database:
             d = details.get(c["step"]) or {}
             c.update(d, session_id=session_of(d.get("source_key") or ""))
             c.pop("source_key", None)
+            c.pop("nth")
             written = next((x for x in cmdline.commands(d.get("body") or "")
                             if cmdline.reuse_key(x.words) == c["key"]), None)
             c.update(body=written.text if written else d.get("body") or "",
@@ -1659,7 +1733,8 @@ class Database:
         row = self._one(
             "SELECT COUNT(*) AS steps, COALESCE(SUM(kind = 'command'), 0) AS commands,"
             " COALESCE(SUM(kind = 'agent'), 0) AS agents, COALESCE(SUM(kind = 'message'), 0) AS messages,"
-            " COALESCE(SUM(output != ''), 0) AS with_output FROM steps.response_steps") or {}
+            " (SELECT COUNT(*) FROM steps.response_steps WHERE output != '') AS with_output"
+            " FROM steps.response_steps") or {}
         files = [Path(f"{self.steps_path}{x}") for x in ("", "-wal")]
         return {**row, "bytes": sum(f.stat().st_size for f in files if f.exists()),
                 "path": str(self.steps_path)}
@@ -1676,6 +1751,7 @@ class Database:
                 self._conn.execute("UPDATE responses SET commands = 0, agents = 0, messages = 0"
                                    " WHERE commands > 0 OR agents > 0 OR messages > 0")
             self._conn.commit()
+            self.forget_written()
             self._conn.execute("VACUUM steps")
             self._conn.execute("PRAGMA steps.wal_checkpoint(TRUNCATE)")
         return self.steps_stats()
@@ -1727,12 +1803,18 @@ class Database:
         message another session was counted for already is left out."""
         me = _short(session_id)
         ids = {_short(mid): mid for mid in messages}
-        keys, theirs = list(ids), set()
+        if len(self._tokens_mine) > 200:
+            self._tokens_mine.clear()
+        # An id is given once and for all: only new ones are asked about.
+        mine, theirs = self._tokens_mine.setdefault(session_id, (set(), set()))
+        keys = [k for k in ids if k not in mine and k not in theirs]
         for i in range(0, len(keys), 500):
             some = keys[i:i + 500]
             theirs |= {r[0] for r in conn.execute(
                 f"SELECT id FROM steps.token_ids WHERE id IN ({','.join('?' * len(some))}) AND session != ?", [*some, me])}
-        conn.executemany("INSERT OR IGNORE INTO steps.token_ids(id, session) VALUES (?, ?)", [(k, me) for k in keys])
+        mine.update(k for k in keys if k not in theirs)
+        conn.executemany("INSERT OR IGNORE INTO steps.token_ids(id, session) VALUES (?, ?)",
+                         [(k, me) for k in keys if k not in theirs])
         rows: dict[tuple[Any, ...], list[int]] = {}
         for key, mid in ids.items():
             if key in theirs:
@@ -1743,12 +1825,16 @@ class Database:
             for n, value in enumerate((1, m["input"], m["write5"], m["write1"], m["read"], m["output"])):
                 row[n] += value
             row[6] = max(row[6], m["context"])
-        conn.execute("DELETE FROM token_use WHERE session_id = ?", (session_id,))
-        conn.executemany("INSERT INTO token_use(session_id, day, model, tier, agent, calls, input, write5, write1,"
-                         f" read, output, peak) VALUES ({','.join('?' * 12)})",
-                         [(session_id, *key, *row) for key, row in rows.items()])
+        columns = "session_id, day, model, tier, agent, calls, input, write5, write1, read, output, peak"
+        now = {(session_id, *key, *row) for key, row in rows.items()}
+        had = {tuple(r) for r in conn.execute(f"SELECT {columns} FROM token_use WHERE session_id = ?", (session_id,))}
+        if now != had:
+            conn.execute("DELETE FROM token_use WHERE session_id = ?", (session_id,))
+            conn.executemany(f"INSERT INTO token_use({columns}) VALUES ({','.join('?' * 12)})", sorted(now))
         # A fork's log begins with the start of the session it came from.
-        if start and _short(start["first"]) not in theirs:
+        if start and _short(start["first"]) not in theirs and not conn.execute(
+                "SELECT 1 FROM token_starts WHERE session_id = ? AND at = ? AND total = ?",
+                (session_id, start["at"], start["total"])).fetchone():
             conn.execute("INSERT OR REPLACE INTO token_starts(session_id, at, model, total, parts) VALUES (?,?,?,?,?)",
                          (session_id, start["at"], start["model"], start["total"],
                           json.dumps(start["parts"], ensure_ascii=False)))
@@ -1872,6 +1958,7 @@ class Database:
 
     def forget_tombstones(self, prefix: str = "") -> int:
         """Let deleted responses come back on the next sync. Never automatic."""
+        self.forget_written()
         if prefix:
             cur = self._run(
                 "DELETE FROM source_tombstones WHERE source_key >= ? AND source_key < ?",
@@ -1880,8 +1967,9 @@ class Database:
             cur = self._run("DELETE FROM source_tombstones")
         return int(cur.rowcount or 0)
 
-    def response_keys(self, prefix: str) -> dict[str, tuple[int, bool]]:
-        """Source key -> (stored length, has a prompt), for one session's run.
+    def response_keys(self, prefix: str, only: Optional[list[str]] = None) -> dict[str, tuple[int, bool]]:
+        """Source key -> (stored length, has a prompt), for one session's run,
+        or for these keys of it.
 
         The length tells a re-sync the difference between a turn it already
         has and the same turn after the session carried on and grew; the prompt
@@ -1902,8 +1990,9 @@ class Database:
                 # SQLite cannot use the index and reads every response - 13 ms
                 # a log, most of a minute over a few thousand logs.
                 "SELECT source_key, char_count, prompt FROM responses"
-                " WHERE source_key >= ? AND source_key < ? AND source_key != ''",
-                (prefix, prefix + "￿"))
+                " WHERE source_key >= ? AND source_key < ? AND source_key != ''"
+                + (f" AND source_key IN ({','.join('?' * len(only))})" if only and len(only) <= 500 else ""),
+                (prefix, prefix + "￿", *(only if only and len(only) <= 500 else ())))
         }
 
     def claude_sessions(self, project_id: int) -> list[str]:
@@ -2842,9 +2931,6 @@ class Database:
             "media_week": count(
                 f"SELECT COUNT(*) FROM media m WHERE {m_own} AND m.occurred_at >= ?",
                 [*m_args, week]),
-            "characters_week": count(
-                f"SELECT COALESCE(SUM(r.char_count), 0) FROM responses r"
-                f" WHERE {r_own} AND r.occurred_at >= ?", [*r_args, week]),
         }
         def per_day(sql: str, args: list[Any]) -> dict[str, int]:
             return {r["day"]: int(r["n"]) for r in self._all(sql, args)}
@@ -3027,7 +3113,6 @@ class Database:
             "notes": int(self._scalar("SELECT COUNT(*) FROM notes")),
             "todos": int(self._scalar("SELECT COUNT(*) FROM todos WHERE done = 0")),
             "media": int(self._scalar("SELECT COUNT(*) FROM media")),
-            "characters": int(self._scalar("SELECT COALESCE(SUM(char_count), 0) FROM responses")),
             "db_path": str(self.path),
             "db_bytes": self.path.stat().st_size if self.path.exists() else 0,
         }
