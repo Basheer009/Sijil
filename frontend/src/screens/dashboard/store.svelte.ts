@@ -70,7 +70,7 @@ class Dashboard {
   /** After a sync that brought something. The charts read all there is, and
    *  while Claude works a live sync brings something twice a minute (3.20.1): the
    *  numbers on screen are then renewed every few minutes, and once more when
-   *  it is quiet again. A sync the user asked for shows at once. */
+   *  it is quiet again. A sync started by hand shows at once. */
   follow(showing: () => boolean) {
     const wait = app.syncing && !app.quietSync ? 0 : this.loadedAt + LIVE_EVERY - Date.now();
     clearTimeout(this.later);

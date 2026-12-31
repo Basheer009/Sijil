@@ -14,6 +14,31 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "3.20.1",
+        "date": "2026-12-31",
+        "title": "Far less reading from your disk, and the desktop app's sessions in their place",
+        "sections": [
+            {"heading": "Lighter while Claude works", "items": [
+                "Keeping up with a running session reads only what was added to its log, and writes only what changed. "
+                "With three long sessions at work it read about 100 MB every half minute; now it reads one or two.",
+                "Home no longer counts every chart again behind its first page. While Claude works, the charts on "
+                "Activity follow every few minutes instead of twice a minute.",
+            ]},
+            {"heading": "Sessions of Claude's desktop app", "items": [
+                "A session you started without a folder, and gave one later, is filed under that folder - with what "
+                "was said before. It made a project called scratch and a date; one it left behind is put right by itself.",
+                "Sessions that never get a folder share one project: Claude desktop, no folder.",
+                "They show the name they have in the desktop app, and so does a session you renamed with /rename.",
+            ]},
+            {"heading": "Also fixed", "items": [
+                "An answer that kept growing shows when it ended, not when its first sentence came.",
+                "A session's log that is in use at the moment of a sync is read by the next one, instead of losing the "
+                "session's title.",
+                "Moving a project also moves the note in a log that says a session was brought to that folder.",
+            ]},
+        ],
+    },
+    {
         "version": "3.20.0",
         "date": "2026-12-29",
         "title": "Token use: what your sessions cost, and what makes them heavy",
