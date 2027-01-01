@@ -3189,6 +3189,31 @@ class Database:
             })
         return rows
 
+    # ── one day (4.0, `morning.py`) ─────────────────────────────────────────
+    def day_projects(self, start: float, end: float) -> list[dict[str, Any]]:
+        """The projects worked in between two moments, the busiest first. By
+        the index on (project, when) alone: no text is read."""
+        return self._all("""
+            SELECT * FROM (SELECT p.id, p.name, p.color, (
+                SELECT COUNT(*) FROM responses r
+                WHERE r.project_id = p.id AND r.occurred_at >= ? AND r.occurred_at < ?) AS turns
+            FROM projects p WHERE p.archived = 0) WHERE turns > 0 ORDER BY turns DESC, name""", (start, end))
+
+    def day_turns(self, project_id: int, start: float, end: float) -> list[dict[str, Any]]:
+        """What was asked in a project then, and how each answer began."""
+        return [{"asked": _said(str(r["prompt"] or ""), 300), "head": r["head"]} for r in self._all(
+            "SELECT substr(prompt, 1, 2000) AS prompt, substr(body, 1, 1200) AS head FROM responses"
+            " WHERE project_id = ? AND occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at",
+            (project_id, start, end))]
+
+    def day_todos(self, start: float, end: float) -> dict[str, Any]:
+        """How many todos were ticked then, their words, and how many Claude
+        answered."""
+        done = [r["text"] for r in self._all(
+            "SELECT text FROM todos WHERE done = 1 AND done_at >= ? AND done_at < ? ORDER BY done_at", (start, end))]
+        return {"done": len(done), "done_words": done[:12], "answered": int(self._scalar(
+            "SELECT COUNT(*) FROM todo_runs WHERE state = 'answered' AND ended_at >= ? AND ended_at < ?", (start, end)))}
+
     def home_todos(self, limit: int = 8) -> dict[str, Any]:
         """Home's *Todos*: the open ones everywhere - those with a reminder
         first, the soonest first, then the newest - and how many there are.

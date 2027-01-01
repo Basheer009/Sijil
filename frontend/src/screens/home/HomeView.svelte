@@ -14,6 +14,7 @@
   import Tokens from '../tokens/Tokens.svelte';
   import { remindLabel } from '../todos/store.svelte';
   import { home, type Pickup } from './store.svelte';
+  import Morning from './Morning.svelte';
 
   const TITLES = { home: 'Home', activity: 'Activity', tokens: 'Token use' };
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -87,6 +88,8 @@
 {:else}
 <div class="flex-1 min-h-0 overflow-y-auto thin-scroll">
   <div class="home mx-auto px-7 pt-7 pb-16 flex flex-col gap-8">
+
+    {#if home.morning}<Morning m={home.morning} />{/if}
 
     {#if needs}
       <section>

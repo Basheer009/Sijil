@@ -559,6 +559,11 @@
              hint="Adds Ask about this (on a note, a response, a doc, a command or a todo), Create todos from this, and Suggest a title. Each runs only when you choose it, and reads only the text it is given.">
           <Toggle key="ai_enabled" disabled={!aiAvailable} />
         </Row>
+        <Row key="morning_summary" label="The day before, on Home"
+             hint="What you worked on the last day there was any, by project, at the top of Home. With Ask AI on, a few sentences over it, written once a day when you first open Home, from your prompts and how the answers began.">
+          <Toggle checked={app.settings.morning_summary === 'on'} label="The day before, on Home"
+                  onchange={on => app.setSetting('morning_summary', on ? 'on' : 'off')} />
+        </Row>
         <Row key="ai_provider" label="Who answers"
              hint={app.settings.ai_provider === 'ollama'
                ? 'A model on this machine, through the Ollama app. Nothing leaves the computer; a small model is quick and less careful.'

@@ -171,6 +171,11 @@ DEFAULTS: dict[str, Any] = {
     "ai_model": "haiku",
     "ollama_url": "http://localhost:11434",
     "ollama_model": "",
+    # The morning summary at the top of Home (4.0): "ask" until the user has
+    # said on or off - off until then. What it said last, and of which day:
+    # {today, said, by, error}.
+    "morning_summary": "ask",
+    "morning_said": {},
     # Related notes, responses and todos under a note (local, no AI).
     "show_related": True,
     "scratch_font_size": 13,

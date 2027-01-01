@@ -8,7 +8,7 @@
  * filed something. */
 
 import { app } from '$lib/app.svelte';
-import { GET, PATCH } from '$lib/api';
+import { GET, PATCH, POST } from '$lib/api';
 import { dashboard } from '../dashboard/store.svelte';
 import { tokens } from '../tokens/store.svelte';
 
@@ -20,7 +20,17 @@ export interface Pickup {
   todos_open: number; folder: string; uncommitted: number | null;
 }
 
+/** The morning summary (4.0): the last day's work, and a few words on it. */
+export interface Morning {
+  today: string; day: string; turns: number; done: number; answered: number;
+  projects: { id: number; name: string; color: string; turns: number }[];
+  said: string; by: string; error: string; ask: boolean;
+}
+
 class Home {
+  morning = $state<Morning | null>(null);
+  /** The words are being written. */
+  writing = $state(false);
   mode = $state<HomeMode>('home');
   data = $state<{ pickup: Pickup[]; todos: { items: any[]; total: number; due: any[]; answers?: any[] } } | null>(null);
   loading = $state(false);
@@ -52,9 +62,22 @@ class Home {
     if (!quiet && !this.data) this.loading = true;
     try {
       const data = await GET('/api/home');
-      if (ticket === this.ticket) this.data = data;
+      if (ticket !== this.ticket) return;
+      this.data = data;
+      this.morning = data.morning || null;
+      if (this.morning?.ask && !document.hidden) this.write();
     } catch (error) { if (!quiet) app.fail(error); }
     finally { if (ticket === this.ticket) this.loading = false; }
+  }
+
+  /** Have the day's words written: once by itself, `again` on a click. */
+  async write(again = false) {
+    if (this.writing) return;
+    this.writing = true;
+    try {
+      this.morning = (await POST('/api/morning', { again })).morning;
+    } catch (error) { if (again) app.fail(error); }
+    finally { this.writing = false; }
   }
 }
 

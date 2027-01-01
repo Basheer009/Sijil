@@ -61,6 +61,17 @@
         </div>
       </div>
     {/if}
+    {#if app.settings.morning_summary === 'ask' && !welcome}
+      <!-- Offered once (4.0); Settings has the switch. -->
+      <div class="panel px-4 py-3.5">
+        <div class="text-[13px] font-semibold text-ink-1">Open Home with the day before?</div>
+        <p class="text-[12.5px] text-ink-3 mt-1 leading-relaxed">What you worked on, by project, at the top of Home.{app.settings.ai_enabled ? ` ${app.settings.ai_provider === 'ollama' ? 'Your local model' : 'Claude'} writes a few sentences over it once a day, from your prompts and how the answers began.` : ' With "Ask AI" on in Settings, a few sentences over it too.'}</p>
+        <div class="flex gap-2 mt-3">
+          <button class="btn btn-sm btn-accent" onclick={() => app.setSetting('morning_summary', 'on')}>Yes, each morning</button>
+          <button class="btn btn-sm" onclick={() => app.setSetting('morning_summary', 'off')}>No</button>
+        </div>
+      </div>
+    {/if}
     {#each app.releases as r (r.version)}
       <div>
         <div class="flex items-center gap-2">

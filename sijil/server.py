@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
+from . import ai, arabic, changelog, claudemem, clipboard, media, memory, morning, scratchpad, sessions, textfile
 from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, runs, runsapi, selfupdate, tokens, updates
 from . import notify as notices
 from .config import COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
@@ -1601,7 +1601,42 @@ def create_app(
             here = folder != str(Path.home()) and Path(folder).is_dir()
             row["folder"] = folder if here else ""
             row["uncommitted"] = gitstate.uncommitted(folder) if here else None
-        return {"pickup": pickup, "todos": db.home_todos()}
+        return {"pickup": pickup, "todos": db.home_todos(), "morning": morning_now()}
+
+    writing_morning = threading.Lock()
+
+    def morning_now() -> Optional[dict[str, Any]]:
+        """The last day's work, counted, and what was written about it today.
+        None while the switch is off, or after a quiet week."""
+        settings = db.settings()
+        day = morning.last_day(db) if settings["morning_summary"] == "on" else {}
+        if not day:
+            return None
+        said = settings["morning_said"] if settings["morning_said"].get("today") == day["today"] else {}
+        return {**{k: day[k] for k in ("today", "day", "projects", "turns", "done", "answered")},
+                "said": str(said.get("said") or ""), "by": str(said.get("by") or ""), "error": str(said.get("error") or ""),
+                # The page asks for the words once, when it is on screen.
+                "ask": bool(settings["ai_enabled"]) and not said}
+
+    @app.post("/api/morning")
+    def write_morning(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        """The few sentences over the day: once a day, or `again` on a click."""
+        with writing_morning:
+            now = morning_now()
+            if not now or (not now["ask"] and not payload.get("again")):
+                return {"morning": now}
+            ask = asker("morning", now["day"])
+            waiting = [f"{first_line(t['text'], 160)} - a todo Claude answered" for t in db.home_todos()["answers"]]
+            waiting += [f"{s['todo']['text'] if s['todo'] else s['title'] or s['name']} ({s['project_name'] or s['label']}) - "
+                        f"Claude waits on a {s['waiting_for'] or 'question'}"
+                        for s in live_sessions() if s["status"] == "waiting"]
+            said: dict[str, Any] = {"today": now["today"], "by": f"{ask.label} · {ask.model}"}
+            try:
+                said["said"] = morning.write(db, morning.last_day(db), waiting, ask)
+            except ai.AIProblem as exc:
+                said["error"] = str(exc)           # told once, and tried again on a click
+            db.set_settings({"morning_said": said})
+            return {"morning": morning_now()}
 
     def project_folder(project_id: Optional[int]) -> str:
         """The folder a project's Claude works in, or '' when it has none
