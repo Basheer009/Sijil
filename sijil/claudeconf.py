@@ -299,12 +299,13 @@ _KNOWN = {row["key"]: row for row in [*CATALOGUE, CONNECTORS]}
 # The settings kept for one model, in `modelSettings`, by what the page calls them.
 _PER_MODEL = {"effort": "effortLevel", "window": "autoCompactWindow"}
 # The effort each starts at, where it is known; a newer model says "its own".
-_EFFORT_DEFAULT = {"claude-fable-5-2": "Medium", "claude-opus-5-5": "Medium", "claude-sonnet-5-5": "Medium",
+_EFFORT_DEFAULT = {"claude-fable-5-2": "Medium", "claude-opus-5-6": "Medium", "claude-sonnet-5-6": "Medium",
+                   "claude-opus-5-5": "Medium", "claude-sonnet-5-5": "Medium", "claude-fable-5-1": "High",
                    "claude-haiku-5-5": "Medium", "claude-opus-5": "High", "claude-sonnet-5": "High",
                    "claude-opus-4-8": "High", "claude-opus-4-7": "Extra high", "claude-opus-4-6": "High",
                    "claude-sonnet-4-6": "High"}
 # Two that are always offered, until History knows which models are used.
-_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5"]
+_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6"]
 
 
 def model_row(kind: str, model: str) -> dict[str, Any]:

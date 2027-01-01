@@ -37,6 +37,7 @@ RELEASES: list[dict[str, Any]] = [
             {"heading": "Also", "items": [
                 "A session in a worktree Claude Code made is filed, counted and shown under its project.",
                 "Link an existing note to a todo from its right-click menu; its place on the row went to Give to Claude.",
+                "Settings › Claude Code knows the effort Opus 5.6 and Sonnet 5.6 start at.",
             ]},
         ],
     },
