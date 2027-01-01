@@ -35,7 +35,8 @@ const DEFAULT_SETTINGS = {
 export type View = 'place' | 'home' | 'tools';
 
 /** What a Claude Code session wrote through SijilMCP (3.11). */
-export interface OutsideChange { kind: 'note' | 'todo' | 'sync'; action: 'added' | 'appended' | 'edited' | 'done' | 'reopened';
+export interface OutsideChange { kind: 'note' | 'todo' | 'sync' | 'run';
+  action: 'added' | 'appended' | 'edited' | 'done' | 'reopened' | 'working' | 'asks' | 'answered' | 'failed' | 'stopped' | 'gone';
   id: number; project_id: number; title: string }
 
 interface MenuState { id: string; anchor: Anchor; item: any }
@@ -58,6 +59,8 @@ class App {
   update = $state<{ version: string; title?: string; url?: string; winget?: boolean; cannot?: string }>({ version: '' });
   /** The last update, when it did not work and the old Sijil came back (3.21). */
   updateFailed = $state<{ to?: string; why?: string; fresh?: boolean }>({});
+  /** Claude Code is on this computer: a todo can be given to it (4.0). */
+  claudeCode = $state(false);
   /** An update under way: what it does now, and how far. */
   updating = $state<{ stage: string; done?: number; total?: number; error?: string }>({ stage: '' });
   projects = $state<Project[]>([]);
@@ -184,6 +187,7 @@ class App {
       this.claudeMemAvailable = !!data.claude_mem;
       this.update = { version: '', ...data.update };
       this.updateFailed = data.update_failed || {};
+      this.claudeCode = !!data.claude_code;
       this.ranges = data.ranges || [];
       this.tags = data.tags || [];
       this.todoCounts = data.todos || this.todoCounts;
@@ -267,6 +271,13 @@ class App {
     if (c.kind === 'sync') { this.refreshLive(); return; }
     this.refreshCounts();
     for (const fn of this.changedHooks) fn(c);
+    // A todo given to Claude (4.0): said when it needs the user, or is done.
+    if (c.kind === 'run') {
+      this.refreshLive();
+      const how = c.action === 'asks' ? 'Claude needs you' : c.action === 'answered' ? 'Claude answered' : c.action === 'failed' ? 'Claude could not do' : '';
+      if (how) this.say(`${how}: ${c.title}`, c.action === 'answered' ? 'sage' : 'amber', () => this.openItem('todo', { id: c.id, project_id: c.project_id || null }), 'Open');
+      return;
+    }
     const did = c.action === 'appended' ? 'added to a note' : c.action === 'edited' ? 'edited its note' : c.action === 'done' ? 'finished a todo'
       : c.action === 'reopened' ? 'reopened a todo' : c.kind === 'note' ? 'wrote a note' : 'added a todo';
     this.say(`Claude ${did}: ${c.title}`, 'sage', () => this.openItem(c.kind, { id: c.id, project_id: c.project_id || null }), 'Open');

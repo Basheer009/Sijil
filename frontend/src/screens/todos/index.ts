@@ -10,11 +10,12 @@ import Todos from './Todos.svelte';
 import LinkNoteSheet from './LinkNoteSheet.svelte';
 import LinkTodoSheet from './LinkTodoSheet.svelte';
 import RemindSheet from './RemindSheet.svelte';
+import GiveSheet from './GiveSheet.svelte';
 import { todos } from './store.svelte';
 
 // A Claude Code session added or finished a todo (3.11): the list follows.
 app.changedHooks.push(c => {
-  if (c.kind === 'todo' && app.view === 'place' && app.tab === 'todos') todos.load();
+  if ((c.kind === 'todo' || c.kind === 'run') && app.view === 'place' && app.tab === 'todos') todos.load();
 });
 
 registerTab({
@@ -49,5 +50,6 @@ registerKind({ kind: 'todo', reveal: item => todos.reveal(item) });
 registerSheet({ kind: 'todo-link-note', component: LinkNoteSheet });
 registerSheet({ kind: 'link-todo', component: LinkTodoSheet });
 registerSheet({ kind: 'todo-remind', component: RemindSheet });
+registerSheet({ kind: 'todo-give', component: GiveSheet });
 
 app.provide('linkTodo', (target: Record<string, any> = {}) => app.openSheet('link-todo', target));

@@ -22,7 +22,7 @@ export interface Pickup {
 
 class Home {
   mode = $state<HomeMode>('home');
-  data = $state<{ pickup: Pickup[]; todos: { items: any[]; total: number; due: any[] } } | null>(null);
+  data = $state<{ pickup: Pickup[]; todos: { items: any[]; total: number; due: any[]; answers?: any[] } } | null>(null);
   loading = $state(false);
   private ticket = 0;
 

@@ -11,6 +11,7 @@ import { DELETE, GET, PATCH, POST } from '$lib/api';
 import { app } from '$lib/app.svelte';
 import { plural } from '$lib/format';
 import { matchesQuery } from '$lib/render';
+import { atWork, type Run } from './runs';
 
 export interface TodoLink {
   kind: 'note' | 'response' | 'media';
@@ -36,6 +37,8 @@ export interface Todo {
   project_name?: string | null;
   project_color?: string | null;
   links: TodoLink[];
+  /** Given to Claude (4.0): its newest run. */
+  run?: Run | null;
 }
 
 export const head = (t: Pick<Todo, 'text'>) => t.text.split('\n')[0];
@@ -163,10 +166,55 @@ class Todos {
   }
 
   /* ── one todo ──────────────────────────────────────────────────────── */
-  private replace(saved: Todo) {
+  replace(saved: Todo) {
     const at = this.items.findIndex(t => t.id === saved.id);
     // The list row carries its place's name and colour; the PATCH answer does not.
     if (at >= 0) this.items[at] = { ...this.items[at], ...saved };
+  }
+
+  /* ── given to Claude (4.0) ─────────────────────────────────────────── */
+  /** The todo something is being asked for, so a button is not pressed twice. */
+  running = $state(0);
+
+  /** `go-on`, `stop`, `drop`: one thing done to a todo's run. */
+  async run(t: Todo, what: 'go-on' | 'stop' | 'drop', body: Record<string, unknown> = {}): Promise<boolean> {
+    if (this.running) return false;
+    this.running = t.id;
+    try {
+      this.replace(await POST<Todo>(`/api/todos/${t.id}/run/${what}`, body));
+      app.refreshLive();
+      return true;
+    } catch (error) { app.fail(error); return false; }
+    finally { this.running = 0; }
+  }
+
+  async openRun(t: Todo) {
+    try {
+      await POST(`/api/todos/${t.id}/run/open`, {});
+      app.say('It opens in a terminal.', 'sage');
+    } catch (error) { app.fail(error); }
+  }
+
+  async dropRun(t: Todo) {
+    const n = t.run?.changes.length || 0;
+    const what = t.run?.worktree
+      ? `Delete Claude's answer and its copy of the project${n ? `, with the ${plural(n, 'file')} it changed there` : ''}?`
+      : "Delete Claude's answer from this todo?";
+    if (confirm(`${what} The conversation stays in Sessions.`) && await this.run(t, 'drop')) app.say('Thrown away. The todo stays.', 'rose');
+  }
+
+  async runToNote(t: Todo) {
+    try {
+      const note = await POST(`/api/todos/${t.id}/run/note`, {});
+      app.refreshCounts();
+      app.say('Kept as a note.', 'sage', () => app.openItem('note', note), 'Open');
+    } catch (error) { app.fail(error); }
+  }
+
+  /** The list follows a run while it is on screen and one is at work; the
+   *  server tells the windows too, but a browser only hears this. */
+  followRuns() {
+    if (!document.hidden && !this.editing && this.items.some(t => atWork(t.run))) this.load();
   }
 
   /** Set or clear a todo's reminder (0). Told once, by a notification, when

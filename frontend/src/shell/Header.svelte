@@ -115,7 +115,7 @@
               <button class="live-chip shrink-0" class:is-busy={liveBusy > 0 && !liveAsks} class:is-asks={liveAsks > 0} onclick={openLive}
                       title={liveTitle}>
                 <span class="live-dot" class:is-busy={liveBusy > 0 && !liveAsks} class:is-asks={liveAsks > 0}></span>
-                {live.length === 1 ? 'Claude is open' : `${live.length} Claude sessions open`}{liveAsks ? (live.length === 1 ? ' · needs you' : ` · ${liveAsks} need you`) : liveBusy ? (live.length === 1 ? ' · working' : ` · ${liveBusy} working`) : ''}
+                {live.length === 1 ? 'Claude is open' : `${live.length} Claude sessions open`}{liveAsks ? (live.length === 1 ? ' · needs you' : ` · ${liveAsks} need${liveAsks === 1 ? 's' : ''} you`) : liveBusy ? (live.length === 1 ? ' · working' : ` · ${liveBusy} working`) : ''}
               </button>
             {/if}
           </div>

@@ -19,16 +19,20 @@
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
   const asks = $derived(app.live.filter(s => liveState(s) === 'asks'));
-  const running = $derived(app.live.filter(s => liveState(s) !== 'asks'));
   const pickup = $derived(home.data?.pickup || []);
   const todos = $derived(home.data?.todos || { items: [], total: 0, due: [] });
   // Todos whose reminder has come (3.18): they need you too.
   const due = $derived(todos.due || []);
-  const needs = $derived(asks.length + due.length);
+  /** Todos Claude answered (4.0): to read, and tick or go on from. */
+  const answers = $derived<any[]>(home.data?.todos?.answers || []);
+  // One whose todo is answered stands in Needs you, by its todo.
+  const running = $derived(app.live.filter(s => liveState(s) !== 'asks' && !answers.some(a => a.session_id === s.session_id)));
+  const needs = $derived(asks.length + due.length + answers.length);
   const quiet = $derived(!needs && !running.length && !pickup.length && !todos.total);
 
   /** A session's turns in its project, when any are filed; else the project. */
   function openLive(s: any) {
+    if (s.todo) return app.openItem('todo', { id: s.todo.id, project_id: s.project_id });
     if (!s.project_id) return app.act('openSessions', 'all');
     if (s.turns && app.has('showSession')) return app.act('showSession', s.project_id, s.session_id);
     return app.go(s.project_id, 'responses');
@@ -47,6 +51,8 @@
   }
 
   const s = (n: number) => (n === 1 ? '' : 's');
+  /** A session's name; a todo given to Claude is called what the todo is. */
+  const nameOf = (x: any) => (x.todo ? String(x.todo.text).split(String.fromCharCode(10))[0] : x.title || x.name || 'A Claude session');
 
   // A reminder that comes while Home is up moves to Needs you; the git counts
   // and the last turns follow too. Once a minute, only while it is in sight.
@@ -98,11 +104,24 @@
               </span>
             </button>
           {/each}
+          {#each answers as t (t.id)}
+            <button class="home-row" onclick={() => app.openItem('todo', t)} title="A todo you gave to Claude - read its answer">
+              <Icon name="claude" size={15} class="{t.state === 'answered' ? 'text-tone-sage' : 'text-tone-amber'} shrink-0" />
+              <span class="home-main">
+                <span class="home-title" dir={dirOf(t.text)}>{t.text.split(String.fromCharCode(10))[0]}</span>
+                <span class="home-sub">
+                  <span class="home-place" style:--c="var(--c-{t.project_color || 'sky'})"><span class="dot"></span>{t.project_name || 'General'}</span>
+                  <span class="font-semibold {t.state === 'answered' ? 'text-tone-sage' : 'text-tone-amber'}">{t.state === 'answered' ? 'Claude answered' : 'Claude could not do it'}</span>
+                </span>
+              </span>
+              <span class="home-when">{fmtDate(t.ended_at)}</span>
+            </button>
+          {/each}
           {#each asks as x (x.pid)}
-            <button class="home-row" onclick={() => openLive(x)} title="{liveSentence(x)} - switch to its terminal to answer">
+            <button class="home-row" onclick={() => openLive(x)} title={x.todo ? `${liveSentence(x)} - open the todo to answer` : `${liveSentence(x)} - switch to its terminal to answer`}>
               <span class="live-dot is-asks"></span>
               <span class="home-main">
-                <span class="home-title" dir={dirOf(x.title || x.name)}>{x.title || x.name || 'A Claude session'}</span>
+                <span class="home-title" dir={dirOf(nameOf(x))}>{nameOf(x)}</span>
                 <span class="home-sub">
                   {#if x.project_id}<span class="home-place" style:--c="var(--c-{x.project_color || 'tan'})"><span class="dot"></span>{x.project_name}</span>{:else}<span>{x.label}</span>{/if}
                   <span class="text-tone-amber font-semibold">{x.waiting_for ? `waits on a ${x.waiting_for}` : 'waits for you'}</span>
@@ -124,9 +143,10 @@
             <button class="home-row" onclick={() => openLive(x)} title={liveSentence(x)}>
               <span class="live-dot" class:is-busy={busy}></span>
               <span class="home-main">
-                <span class="home-title" dir={dirOf(x.title || x.name)}>{x.title || x.name || 'A Claude session'}</span>
+                <span class="home-title" dir={dirOf(nameOf(x))}>{nameOf(x)}</span>
                 <span class="home-sub">
                   {#if x.project_id}<span class="home-place" style:--c="var(--c-{x.project_color || 'tan'})"><span class="dot"></span>{x.project_name}</span>{:else}<span>{x.label}</span>{/if}
+                  {#if x.todo}<span>a todo you gave it</span>{/if}
                   {#if x.model}<span>{modelName(x.model)}</span>{/if}
                   {#if x.turns}<span>{fmtNum(x.turns)} turn{s(x.turns)}</span>{/if}
                 </span>

@@ -3200,7 +3200,17 @@ class Database:
         total = int(self._scalar("""
             SELECT COUNT(*) FROM todos t LEFT JOIN projects p ON p.id = t.project_id
             WHERE t.done = 0 AND (p.id IS NULL OR p.archived = 0)"""))
-        return {"items": items, "total": total, "due": due}
+        # A todo Claude answered (4.0) waits for the user to read it.
+        answers = self._all("""
+            SELECT t.id, t.project_id, t.text, r.state, r.ended_at, r.session_id,
+                   p.name AS project_name, p.color AS project_color
+            FROM todo_runs r JOIN todos t ON t.id = r.todo_id LEFT JOIN projects p ON p.id = t.project_id
+            WHERE t.done = 0 AND r.state IN ('answered', 'failed') AND (p.id IS NULL OR p.archived = 0)
+              AND r.id = (SELECT MAX(id) FROM todo_runs WHERE todo_id = t.id)
+            ORDER BY r.ended_at DESC""")
+        told = {r["id"] for r in answers}
+        return {"items": [t for t in items if t["id"] not in told], "total": total,
+                "due": [t for t in due if t["id"] not in told], "answers": answers}
 
     def due_reminders(self, now: float) -> list[dict[str, Any]]:
         """Open todos whose reminder has come and was not told yet."""

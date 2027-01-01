@@ -10,6 +10,7 @@
   import Menu from '../../ui/Menu.svelte';
   import MenuItem from '../../ui/MenuItem.svelte';
   import TodoRow from './TodoRow.svelte';
+  import { atWork } from './runs';
   import { todos, type Todo } from './store.svelte';
 
   let moreEl: HTMLTextAreaElement | undefined = $state();
@@ -66,6 +67,15 @@
     if (body) todos.draftMore = todos.draftMore ? `${body}\n${todos.draftMore}` : body;
     requestAnimationFrame(() => moreEl?.focus());
   }
+
+  // While Claude works on one of these, its answer is on the way.
+  $effect(() => {
+    const timer = setInterval(() => { if (app.view === 'place' && app.tab === 'todos') todos.followRuns(); }, 6000);
+    return () => clearInterval(timer);
+  });
+
+  /** A run's ⋯. The row's own copy of the todo may be newer than the menu's. */
+  const runTodo = $derived(app.menu?.id === 'todo-run' ? todos.items.find(t => t.id === (app.menu!.item as Todo).id) : null);
 
   /** The row that was right-clicked, as the menu's item. */
   const menuTodo = $derived(app.menu?.id === 'todo-row' ? (app.menu.item as Todo) : null);
@@ -165,6 +175,21 @@
   </div>
 {/if}
 
+{#if runTodo?.run && app.menu}
+  {@const t = runTodo}
+  {@const run = runTodo.run}
+  <Menu anchor={app.menu.anchor} width={232}>
+    {#if run.said}
+      <MenuItem icon="note" label="Keep as a note" onclick={() => todos.runToNote(t)} />
+      <MenuItem icon="copy" label="Copy the answer" onclick={() => app.copyText(run.said, 'Answer copied.')} />
+    {/if}
+    {#if (run.job_id || run.session_id) && (atWork(run) || t.done)}<MenuItem icon="claude" label="Open in Claude" onclick={() => todos.openRun(t)} />{/if}
+    {#if run.worktree}<MenuItem icon="folder" label="Open its folder" onclick={() => app.reveal(run.worktree)} />{/if}
+    <div class="menu-sep"></div>
+    <MenuItem icon="trash" label="Throw away…" danger onclick={() => todos.dropRun(t)} />
+  </Menu>
+{/if}
+
 {#if menuTodo && app.menu}
   {@const t = menuTodo}
   <Menu anchor={app.menu.anchor} width={232}>
@@ -174,6 +199,9 @@
       <MenuItem icon="edit" label="Edit" onclick={() => todos.startEdit(t)} />
       <MenuItem icon="alarm" label={t.remind_at ? 'Change the reminder…' : 'Remind me…'} onclick={() => app.openSheet('todo-remind', { todo: t })} />
       <MenuItem icon="link" label="Link a note…" onclick={() => app.openSheet('todo-link-note', { todo: t })} />
+      {#if app.claudeCode && t.project_id && !atWork(t.run)}
+        <MenuItem icon="claude" label={t.run ? 'Give to Claude again…' : 'Give to Claude…'} onclick={() => app.openSheet('todo-give', { todo: t })} />
+      {/if}
     {/if}
     <MenuItem icon="copy" label="Copy" onclick={() => todos.copy(t)} />
     {#if app.settings.ai_enabled}

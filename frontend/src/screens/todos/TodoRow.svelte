@@ -13,6 +13,7 @@
   import { dirOf, fmtDate } from '$lib/format';
   import Icon from '../../ui/Icon.svelte';
   import { head, more, remindLabel, todos, type Todo } from './store.svelte';
+  import RunBox from './RunBox.svelte';
 
   let { t }: { t: Todo } = $props();
 
@@ -36,7 +37,7 @@
   }
 
   function onDblClick(e: MouseEvent) {
-    if (selecting || t.done || (e.target as HTMLElement).closest('button, .link-chip')) return;
+    if (selecting || t.done || (e.target as HTMLElement).closest('button, .link-chip, .run')) return;
     todos.startEdit(t);
   }
 
@@ -111,6 +112,7 @@
         {/each}
       </div>
     {/if}
+    {#if t.run}<RunBox {t} run={t.run} />{/if}
   </div>
 
   <span class="item-num shrink-0 self-start mt-[3px]" title="todo:{t.id} - the number a Claude Code session calls it by">#{t.id}</span>

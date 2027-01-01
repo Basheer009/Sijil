@@ -17,6 +17,11 @@ app.provide('openDashboard', (place: string | number | null = null) => {
   return home.open('activity');
 });
 
+// A todo given to Claude was answered (4.0), or a session added one.
+app.changedHooks.push(c => {
+  if ((c.kind === 'run' || c.kind === 'todo') && app.view === 'home' && home.mode === 'home') home.load({ quiet: true });
+});
+
 // A sync that filed something: where to pick up, and the todos, again.
 app.syncHooks.push((result: any) => {
   if (app.view === 'home' && home.mode === 'home' && (result.created || result.updated)) home.load({ quiet: true });
