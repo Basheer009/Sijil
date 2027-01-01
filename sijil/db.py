@@ -218,6 +218,7 @@ CREATE TABLE IF NOT EXISTS todo_runs (
     waits      TEXT NOT NULL DEFAULT '',      -- what it asks leave for
     said       TEXT NOT NULL DEFAULT '',      -- its answer
     changes    TEXT NOT NULL DEFAULT '[]',    -- JSON: the files it changed
+    context    INTEGER NOT NULL DEFAULT 0,    -- tokens in front of it at its last step
     started_at REAL NOT NULL,
     asked_at   REAL NOT NULL,                 -- when `sent` went
     ended_at   REAL NOT NULL DEFAULT 0
@@ -2494,7 +2495,7 @@ class Database:
 
     # ── todos given to Claude (4.0) ─────────────────────────────────────────
     _RUN_FIELDS = ("job_id", "session_id", "worktree", "base", "sent", "state", "waits", "said",
-                   "changes", "asked_at", "ended_at")
+                   "changes", "context", "asked_at", "ended_at")
 
     @staticmethod
     def _run_out(row: dict[str, Any]) -> dict[str, Any]:
@@ -2519,8 +2520,9 @@ class Database:
             " WHERE r.state IN ('working', 'asks') ORDER BY r.id")]
 
     def add_run(self, todo_id: int, *, job_id: str, session_id: str, folder: str, mode: str, model: str,
-                sent: str, worktree: str = "") -> dict[str, Any]:
-        now = time.time()
+                sent: str, worktree: str = "", at: float = 0.0) -> dict[str, Any]:
+        """`at`: when it was asked - its answer is what came after."""
+        now = at or time.time()
         cur = self._run(
             "INSERT INTO todo_runs(todo_id, job_id, session_id, folder, mode, model, sent, worktree,"
             " started_at, asked_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -2533,6 +2535,12 @@ class Database:
             self._run(f"UPDATE todo_runs SET {', '.join(sets)} WHERE id = ?",
                       [*(json.dumps(v) if k == "changes" else v for k, v in fields.items() if k in self._RUN_FIELDS),
                        run_id])
+
+    def run_sessions(self) -> dict[str, dict[str, Any]]:
+        """Claude's sessions that are a todo's run: the todo of each."""
+        return {r["session_id"]: {"id": r["todo_id"], "text": r["text"]} for r in self._all(
+            "SELECT r.session_id, r.todo_id, t.text FROM todo_runs r JOIN todos t ON t.id = r.todo_id"
+            " WHERE r.session_id != ''")}
 
     def delete_run(self, run_id: int) -> None:
         self._run("DELETE FROM todo_runs WHERE id = ?", (run_id,))

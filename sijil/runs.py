@@ -207,13 +207,16 @@ def log_of(session_id: str) -> Optional[Path]:
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
-def answer_in(log: Path, after: float = 0.0) -> str:
-    """The last thing Claude said, if it said it `after` then: short ones
-    too, which a sync does not file."""
-    turns = sessions.read_session(log, min_chars=0)["turns"]
+def answer_in(log: Path, after: float = 0.0) -> tuple[str, int]:
+    """The last thing Claude said, if it said it `after` then - short ones
+    too, which a sync does not file - and how much it had in front of it."""
+    session = sessions.read_session(log, min_chars=0)
+    steps = sorted(session["usage"].values(), key=lambda u: u.get("at") or 0)
+    context = int(steps[-1].get("context") or 0) if steps else 0
+    turns = session["turns"]
     if not turns or float(turns[-1]["at"] or 0) < after:
-        return ""
-    return str(turns[-1]["text"])
+        return "", context
+    return str(turns[-1]["text"]), context
 
 
 def wants(log: Path) -> str:

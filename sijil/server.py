@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
-from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, selfupdate, tokens, updates
+from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, runs, runsapi, selfupdate, tokens, updates
 from . import notify as notices
 from .config import COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
 from .db import Database, clean_text, first_line, hide_entries, slugify, words_hidden
@@ -287,6 +287,8 @@ def create_app(
             # update when it did not work (3.21).
             "update": update_found(settings),
             "update_failed": selfupdate.failed(),
+            # Whether a todo can be given to Claude at all (4.0).
+            "claude_code": bool(claudecli.find_claude()),
             # Whether there is a claude-mem database: its tab needs one.
             "claude_mem": claudemem.available(),
             # Set once, on the launch that converted a v1 notebook, so the UI
@@ -959,11 +961,16 @@ def create_app(
         row = db.update_todo(todo_id, **payload)
         if not row:
             raise HTTPException(404, "That todo is gone.")
+        if row["done"] and row["run"] and row["run"]["state"] not in runs.OPEN:
+            runs_kept.let_go(row["run"])          # ticked: the answer is taken
         return row
 
     @app.delete("/api/todos/{todo_id}")
     def delete_todo(todo_id: int) -> dict[str, Any]:
+        run = db.latest_runs(todo_id).get(todo_id)
         db.delete_todo(todo_id)
+        if run:
+            runs_kept.let_go(run)
         return {"ok": True}
 
     @app.post("/api/todos/{todo_id}/links")
@@ -1593,11 +1600,18 @@ def create_app(
             row["uncommitted"] = gitstate.uncommitted(folder) if here else None
         return {"pickup": pickup, "todos": db.home_todos()}
 
+    def project_folder(project_id: Optional[int]) -> str:
+        """The folder a project's Claude works in, or '' when it has none
+        that is there."""
+        folder = command_folder(project_id) if project_id else ""
+        return folder if folder and folder != str(Path.home()) and Path(folder).is_dir() else ""
+
     def live_sessions() -> list[dict[str, Any]]:
         """The Claude sessions open now, each with the project its folder
         feeds and what this notebook knows of it (title, turns, model)."""
         links = {sessions._folder_key(c): l for c, l in db.session_links().items()}
         colors = {p["id"]: p for p in db.projects(include_archived=True)}
+        todos_of = db.run_sessions()
         out = []
         for s in sessions.live_sessions():
             link = links.get(sessions._folder_key(sessions.home_of(s["cwd"]))) or {}
@@ -1608,6 +1622,8 @@ def create_app(
                         "project_name": (project or {}).get("name", ""),
                         "project_color": (project or {}).get("color", ""),
                         "title": known.get("title", ""), "turns": known.get("turns", 0),
+                        # A todo given to Claude (4.0) is called what the todo is.
+                        "todo": todos_of.get(s["session_id"]),
                         "model": known.get("model", ""), "label": Path(sessions.home_of(s["cwd"])).name or s["cwd"]})
         return out
 
@@ -2277,6 +2293,11 @@ def create_app(
     mcpapi.register(app, db, instance_token or (lambda: ""), told)
     # Claude Code's own settings, read and changed (3.15).
     claudeapi.register(app, db)
+    # Todos given to Claude (4.0). Those still open from before a restart are
+    # looked at again at once.
+    runs_kept = runsapi.Keeper(db, told, notify)
+    runsapi.register(app, db, runs_kept, project_folder)
+    runs_kept.wake()
 
     # Notifications (3.18): the desktop shell shows them; a headless server
     # has nowhere to. Claude Code's session files are looked at every 3 s -
@@ -2293,7 +2314,9 @@ def create_app(
                     if not db.settings()["notify"]:
                         watcher.seen.clear()
                         continue
-                    for notice in watcher.tick(live_sessions(), notices.in_front):
+                    # A todo's run is told by its own watch, by the todo's name.
+                    others = [s for s in live_sessions() if not s["todo"]]
+                    for notice in watcher.tick(others, notices.in_front):
                         notify(notice)
                     now = time.time()
                     for todo in db.due_reminders(now):

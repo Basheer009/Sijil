@@ -126,6 +126,17 @@ class Watcher:
                        s.get("project_id"), str(s.get("session_id") or ""), int(s.get("pid") or 0))]
 
 
+def run(given: dict[str, Any], state: str, waits: str = "") -> Notice:
+    """A todo given to Claude (4.0): it asks something, or it is done. Said
+    by the todo's name, and however short it was: nobody watches it."""
+    line = (str(given.get("text") or "").strip().splitlines() or ["A todo"])[0][:160]
+    where = str(given.get("project_name") or "")
+    head = {"asks": "Claude needs you", "answered": "Claude answered a todo"}.get(state, "A todo Claude could not finish")
+    text = f"{line}\nIt asks to run: {waits}" if state == "asks" and ":" in waits else line
+    return Notice("run", f"{head} - {where}".rstrip(" -"), text, given.get("project_id"),
+                  str(given.get("session_id") or ""), todo_id=int(given.get("todo_id") or 0))
+
+
 def reminder(todo: dict[str, Any]) -> Notice:
     """A todo's reminder has come (3.18, todo 50)."""
     text = str(todo.get("text") or "").strip().splitlines()

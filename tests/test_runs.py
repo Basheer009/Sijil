@@ -74,11 +74,11 @@ def test_a_run_answers_and_goes_on_in_the_same_session(sandbox, claude):
     row = runs.agents()[job]
     assert row["name"] == "Look & see" and runs.state_of(row)[0] == "answered"
     log = runs.log_of(row["sessionId"])
-    assert runs.answer_in(log) == "Pear."                        # far too short for a sync to file
-    assert runs.answer_in(log, after=time.time() + 60) == ""     # not the answer to what was just asked
+    assert runs.answer_in(log)[0] == "Pear."                     # far too short for a sync to file
+    assert runs.answer_in(log, after=time.time() + 60)[0] == ""  # not the answer to what was just asked
     claude.says(text="Fig.")
     assert runs.go_on(str(sandbox.work), job, row["sessionId"], "and then?") == job
-    assert claude.calls("stop") and runs.answer_in(log) == "Fig."
+    assert claude.calls("stop") and runs.answer_in(log)[0] == "Fig."
     runs.forget(str(sandbox.work), job)
     assert runs.agents() == {} and log.exists()
 
