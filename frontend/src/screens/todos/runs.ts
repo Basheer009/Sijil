@@ -28,6 +28,8 @@ export interface Run {
 export interface GivePlan {
   folder: string;
   cannot: string;
+  /** The projects it can be worked on in, when it has no folder of its own (General). */
+  places: { id: number; name: string }[];
   cannot_change: string;
   uncommitted: number;
   words: Record<'look' | 'change', string>;

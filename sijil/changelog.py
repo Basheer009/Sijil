@@ -14,6 +14,25 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "4.0.1",
+        "date": "2027-01-02",
+        "title": "Give to Claude: any todo, pictures too",
+        "sections": [
+            {"heading": "Give to Claude", "items": [
+                "A todo in General can be given too: you choose the project Claude works in, and the todo stays where it is.",
+                "A picture linked to the todo goes with it. Claude may read that picture and nothing else in Sijil's folder; "
+                "take its line out of the words, and it is not sent.",
+            ]},
+            {"heading": "Fixed", "items": [
+                "An answer that ended with a question to you stood at Claude needs you without its words, and kept one of the "
+                "three places. It is shown now, and Go on… answers it.",
+                "A notification with a long project name, or for a long command, was never shown.",
+                "With Claude Code from npm, a terminal Sijil opened could end in a red error, \"running scripts is disabled\": "
+                "Open Claude, Resume and Open in Claude work there now.",
+            ]},
+        ],
+    },
+    {
         "version": "4.0.0",
         "date": "2027-01-01",
         "title": "Give a todo to Claude",

@@ -119,7 +119,7 @@
   <span class="item-num shrink-0 self-start mt-[3px]" title="todo:{t.id} - the number a Claude Code session calls it by">#{t.id}</span>
   <div class="todo-actions flex items-center gap-0.5 shrink-0">
     {#if !t.done}
-      {#if app.claudeCode && t.project_id && !atWork(t.run)}
+      {#if app.claudeCode && !atWork(t.run)}
         <button class="icon-btn icon-btn-sm" onclick={() => app.openSheet('todo-give', { todo: t })} title={t.run ? 'Give to Claude again' : 'Give to Claude'}><Icon name="claude" size={14} /></button>
       {/if}
       <button class="icon-btn icon-btn-sm" onclick={() => app.openSheet('todo-remind', { todo: t })} title="Remind me"><Icon name="alarm" size={14} /></button>

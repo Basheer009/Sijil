@@ -2,7 +2,7 @@
 (2.1.358) without a model. Its world is the folder it lies in:
 
     runs.json    every background session, by its id
-    says.json    what the next ones do: {"state", "waitingFor", "text", "edit"}
+    says.json    what the next ones do: {"state", "waitingFor", "text", "read", "edit"}
     calls.jsonl  each call, with what came in through stdin
     untrusted    when it is there, no folder is trusted
 """
@@ -39,6 +39,13 @@ def log(session, cwd, prompt, says):
     if says.get("call"):
         rows.append({"type": "assistant", "message": {"role": "assistant", "id": str(uuid.uuid4()), "content": [
             {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": says["call"]}}]}})
+    if says.get("read"):
+        # A call that got its result, and the copy Claude Code keeps of what it sent.
+        use = {"type": "tool_use", "id": "toolu_0", "name": "Read", "input": {"file_path": says["read"]}}
+        rows += [{"type": "assistant", "message": {"role": "assistant", "id": str(uuid.uuid4()), "content": [use]}},
+                 {"type": "user", "message": {"role": "user", "content": [
+                     {"type": "tool_result", "tool_use_id": "toolu_0", "content": "1"}]}},
+                 {"type": "api-request-blob", "message": {"role": "assistant", "content": [use]}}]
     if says.get("text"):
         rows.append({"type": "assistant", "message": {"role": "assistant", "id": str(uuid.uuid4()),
                                                       "content": [{"type": "text", "text": says["text"]}]}})

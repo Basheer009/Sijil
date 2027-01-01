@@ -11,8 +11,9 @@ learn all this is in docs/PLAN-4.0.md; in short (Claude Code 2.1.358):
   nobody trusted it prints *Workspace not trusted* and stops. Sijil says so;
   trusting a folder is the user's to do.
 - `claude agents --json --all` says how each is: `state` is `working`,
-  `blocked` (a question waits, `waitingFor` names it), `done`, `failed` (it
-  answered that it could not) or `stopped`. 0.2 s a time, so it is asked when
+  `blocked` (with `status` `waiting`, a question waits and `waitingFor` names
+  it; with `idle`, it answered and its answer ends with a question), `done`,
+  `failed` (it answered that it could not) or `stopped`. 0.2 s a time, so it is asked when
   the session's own small file (`sessions/<pid>.json`) changed, not on a clock.
 - Going on with one: `claude stop`, then `--bg --resume <session>` with **no
   flags**: it wakes with the ones it was started with, what it may do
@@ -34,6 +35,7 @@ database, no HTTP.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -43,7 +45,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from . import children, claudecli, sessions
 from .config import DATA_DIR
@@ -69,7 +71,8 @@ class RunProblem(Exception):
 
 # ── the words ───────────────────────────────────────────────────────────────
 
-def words(todo: str, mode: str, notes: list[dict[str, Any]], turns: list[dict[str, Any]]) -> str:
+def words(todo: str, mode: str, notes: list[dict[str, Any]], turns: list[dict[str, Any]],
+          pictures: Iterable[dict[str, Any]] = ()) -> str:
     """What is sent, whole: shown in the sheet and edited there before it
     goes. The todo first, then what explains it."""
     may = ("Look into this and answer. You can read this project's files and search them; you cannot change "
@@ -77,6 +80,9 @@ def words(todo: str, mode: str, notes: list[dict[str, Any]], turns: list[dict[st
            "Do this here, in a copy of the project's last commit that is yours alone. Do not commit, merge or push.")
     out = [f"{may} Answer in the language of the todo: what you found or did first, then what is left.",
            f"The todo:\n\n{todo.strip()}"]
+    for picture in pictures:
+        called = f" - {picture['title']}" if picture.get("title") else ""
+        out.append(f"A picture it links to{called}. Look at it with Read:\n\n{picture['path']}")
     for note in notes:
         out.append(f"A note it links to - {note.get('title') or 'Untitled'}:\n\n{str(note.get('body') or '').strip()}")
     for turn in turns:
@@ -109,9 +115,9 @@ def start_args(name: str, mode: str, model: str = "", worktree: str = "", settin
     args = ["--bg", "--name", " ".join(name.translate(_CMD).split()) or "A todo", "--strict-mcp-config"]
     if mode == "change":
         args += ["--tools", CHANGE, "--permission-mode", "acceptEdits", "--worktree", worktree]
-        args += ["--settings", settings] if settings else []
     else:
         args += ["--tools", LOOK, "--permission-mode", "dontAsk"]
+    args += ["--settings", settings] if settings else []
     return [*args, *(["--model", model] if model else [])]
 
 
@@ -159,23 +165,51 @@ def started(code: int, said: str, folder: str) -> str:
     raise RunProblem(f"Claude Code did not take it: {last[0][:300]}")
 
 
-def from_last_commit() -> str:
-    """A settings file for one run: its copy begins at the user's own last
-    commit. Claude Code's default is what the remote has, which is older work
-    on a branch, or before a push. A file, as quotes do not survive a
-    `claude.cmd`."""
-    file = DATA_DIR / "claude-copy.json"
-    if str(file).translate(_CMD) != str(file):
+def may_read(file: str) -> str:
+    """Claude Code's rule for reading this one file, `Read(//c/Users/...)`; ''
+    for a place such a rule cannot name (a network folder)."""
+    path = Path(file)
+    if re.fullmatch(r"[A-Za-z]:", path.drive):
+        return f"Read(//{path.drive[0].lower()}{path.as_posix()[2:]})"
+    return "" if path.drive else f"Read(/{path.as_posix()})"
+
+
+def settings_for(mode: str, pictures: Iterable[str] = (), todo_id: int = 0) -> str:
+    """A settings file for one run, or '' when it needs none.
+
+    Its copy begins at the user's own last commit: Claude Code's default is
+    what the remote has, which is older work on a branch, or before a push.
+    And it may read the pictures its todo links to, those files and no others:
+    they lie in Sijil's folder, outside the project, and `--add-dir` takes
+    only a folder somebody trusted. A file, as quotes do not survive a
+    `claude.cmd`; Claude Code reads it again when the session goes on."""
+    told: dict[str, Any] = {"worktree": {"baseRef": "head"}} if mode == "change" else {}
+    rules = [rule for p in pictures if (rule := may_read(p))]
+    if rules:
+        told["permissions"] = {"allow": rules}
+    file = DATA_DIR / (f"claude-todo-{int(todo_id)}.json" if rules else "claude-copy.json")
+    by_cmd = claudecli.find_claude().lower().endswith((".cmd", ".bat"))
+    if not told or by_cmd and str(file).translate(_CMD) != str(file):
         return ""
     try:
-        file.write_text(json.dumps({"worktree": {"baseRef": "head"}}), encoding="utf-8")
+        file.write_text(json.dumps(told), encoding="utf-8")
     except OSError:
         return ""
     return str(file)
 
 
-def start(folder: str, text: str, *, name: str, mode: str, model: str = "", worktree: str = "") -> str:
-    args = start_args(name, mode, model, worktree, from_last_commit() if mode == "change" else "")
+def tidy_settings(keep: Iterable[int]) -> None:
+    """Delete the settings files of todos whose run was put away."""
+    names = {f"claude-todo-{int(t)}.json" for t in keep}
+    for file in DATA_DIR.glob("claude-todo-*.json"):
+        if file.name not in names:
+            with contextlib.suppress(OSError):          # open somewhere: the next time
+                file.unlink()
+
+
+def start(folder: str, text: str, *, name: str, mode: str, model: str = "", worktree: str = "",
+          pictures: Iterable[str] = (), todo_id: int = 0) -> str:
+    args = start_args(name, mode, model, worktree, settings_for(mode, pictures, todo_id))
     return started(*ask(args, folder, text[:MAX_WORDS]), folder)
 
 
@@ -218,8 +252,11 @@ def state_of(row: Optional[dict[str, Any]]) -> tuple[str, str]:
     if row is None:
         return "gone", ""
     state, status = str(row.get("state") or ""), str(row.get("status") or "")
-    if state == "blocked" or status == "waiting":
+    if status == "waiting":
         return "asks", str(row.get("waitingFor") or "")
+    if state == "blocked" and status != "busy":
+        # Nothing waits in it: its turn is over and ended by asking something.
+        return "question", ""
     if state in ("done", "failed", "stopped"):
         return {"done": "answered"}.get(state, state), ""
     return "working", ""
@@ -234,21 +271,27 @@ def log_of(session_id: str) -> Optional[Path]:
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
-def answer_in(log: Path, after: float = 0.0) -> tuple[str, int]:
+def answer_in(log: Path, after: float = 0.0) -> tuple[str, int, bool]:
     """The last thing Claude said, if it said it `after` then - short ones
-    too, which a sync does not file - and how much it had in front of it."""
+    too, which a sync does not file - how much it had in front of it, and
+    whether it is Claude Code's own error (*Not logged in*, a limit) and no
+    answer."""
     session = sessions.read_session(log, min_chars=0)
     steps = sorted(session["usage"].values(), key=lambda u: u.get("at") or 0)
     context = int(steps[-1].get("context") or 0) if steps else 0
     turns = session["turns"]
     if not turns or float(turns[-1]["at"] or 0) < after:
-        return "", context
-    return str(turns[-1]["text"]), context
+        return "", context, False
+    # A turn's text leaves out what is short beside what is long: here the
+    # short end is often the point, a question to the user.
+    said, last = str(turns[-1]["text"]), str(session["last_text"]).strip()
+    return said if last in said else f"{said}\n\n{last}", context, session["last_failed"]
 
 
-def wants(log: Path) -> str:
-    """What a waiting run asks leave for, out of its last call that has no
-    result yet: `Bash: npm test`. '' when the log does not tell."""
+def wants(log: Path, after: float = 0.0) -> str:
+    """What a waiting run asks leave for, out of its last call since `after`
+    that has no result yet: `Bash: npm test`. '' when the log does not tell.
+    One that was stopped while it asked leaves its call open for good."""
     open_calls: dict[str, str] = {}
     try:
         with log.open(encoding="utf-8", errors="replace") as handle:
@@ -256,7 +299,12 @@ def wants(log: Path) -> str:
                 if '"tool_use' not in line and '"tool_result"' not in line:
                     continue
                 try:
-                    content = (json.loads(line).get("message") or {}).get("content")
+                    row = json.loads(line)
+                    # Claude Code keeps copies of what it sent (`api-request-blob`), and
+                    # those say a call again after its result came (4.0.1).
+                    if row.get("type") not in ("assistant", "user") or sessions._epoch(row.get("timestamp")) < after:
+                        continue
+                    content = (row.get("message") or {}).get("content")
                 except (ValueError, AttributeError):
                     continue
                 for block in content if isinstance(content, list) else []:

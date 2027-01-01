@@ -386,6 +386,10 @@ class LogReader:
         self.images: list[dict[str, Any]] = []
         self.first_uuid = ""
         self.last_at = 0.0
+        # The last thing said, which a turn's text leaves out when it is short,
+        # and whether it was no answer but Claude Code's own error.
+        self.last_text = ""
+        self.last_failed = False
         self.model = ""
         # What Claude did since the prompt, and the model that answered. A step
         # is found again by its tool call's id when its report arrives - later in
@@ -406,6 +410,7 @@ class LogReader:
                 "branch": self.branch,
                 "turns": [*self.turns, last] if last else list(self.turns),
                 "images": list(self.loose) if last else [*self.loose, *self.images],
+                "last_text": self.last_text, "last_failed": self.last_failed,
                 "path": str(self.path), "models": self.models, "started_at": self.started_at,
                 "ended_at": self.ended_at, "usage": self.count.usage, "start": self.count.start.found()}
 
@@ -644,6 +649,7 @@ class LogReader:
             if not self.first_uuid:
                 self.first_uuid = record.get("uuid") or ""
             self.last_at = stamp or self.last_at
+            self.last_text, self.last_failed = text, bool(record.get("isApiErrorMessage"))
 
 
 def read_session(path: Path, min_chars: int = MIN_TURN_CHARS,

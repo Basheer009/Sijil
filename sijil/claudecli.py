@@ -42,6 +42,19 @@ def find_claude() -> str:
     return str(local) if local.is_file() else ""
 
 
+def in_powershell() -> str:
+    """What a PowerShell line calls Claude Code by. From npm it comes as a
+    `claude.ps1` too, which PowerShell takes before the `claude.cmd` beside it,
+    and Windows runs no scripts until the user allows them: every terminal
+    Sijil opened there ended in a red error (4.0.1). By its full path when
+    PATH does not know it."""
+    found = shutil.which("claude")
+    if found:
+        return "claude.cmd" if found.lower().endswith(".cmd") else "claude"
+    program = find_claude()
+    return f"& {_ps(program)}" if program else "claude"
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -133,11 +146,11 @@ def _ps(text: str) -> str:
 
 
 def launch_line(*, model: str = "", resume: str = "", cont: bool = False, args: str = "",
-                program: str = "") -> str:
-    """The PowerShell line that starts Claude: `claude`, then what was asked.
-    `args` is a line the user wrote in Settings, kept as written. `program`
-    is the full path when `claude` is not on PATH."""
-    bits = [f"& {_ps(program)}" if program else "claude"]
+                program: str = "claude") -> str:
+    """The PowerShell line that starts Claude: `program` (`in_powershell`),
+    then what was asked. `args` is a line the user wrote in Settings, kept as
+    written."""
+    bits = [program]
     if resume:
         bits += ["--resume", _ps(resume)]
     elif cont:

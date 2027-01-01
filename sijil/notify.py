@@ -132,7 +132,8 @@ def run(given: dict[str, Any], state: str, waits: str = "") -> Notice:
     line = (str(given.get("text") or "").strip().splitlines() or ["A todo"])[0][:160]
     where = str(given.get("project_name") or "")
     head = {"asks": "Claude needs you", "answered": "Claude answered a todo"}.get(state, "A todo Claude could not finish")
-    text = f"{line}\nIt asks to run: {waits}" if state == "asks" and ":" in waits else line
+    # Windows shows 255 characters of it: the command is what the user has to see.
+    text = f"{line[:80]}\nIt asks to run: {waits}" if state == "asks" and ":" in waits else line
     return Notice("run", f"{head} - {where}".rstrip(" -"), text, given.get("project_id"),
                   str(given.get("session_id") or ""), todo_id=int(given.get("todo_id") or 0))
 

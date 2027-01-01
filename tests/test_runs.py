@@ -43,12 +43,17 @@ def test_the_words_hold_the_todo_and_what_explains_it():
         assert part in text
     assert "copy of the project's last commit" in runs.words("x", "change", [], [])
     assert runs.name_of("\n  --Fix it\nnow") == "Fix it"
+    long = runs.words("see", "look", [{"title": "n", "body": "x" * runs.MAX_WORDS}], [], [{"title": "", "path": "C:/a/b.png"}])
+    assert "C:/a/b.png" in long                                  # a long note does not push the picture out
 
 
 @pytest.mark.parametrize("row, state", [
     (None, ("gone", "")),
     ({"state": "working", "status": "busy"}, ("working", "")),
     ({"state": "blocked", "status": "waiting", "waitingFor": "permission prompt"}, ("asks", "permission prompt")),
+    ({"state": "blocked", "status": "idle"}, ("question", "")),
+    ({"state": "blocked"}, ("question", "")),
+    ({"state": "blocked", "status": "busy"}, ("working", "")),
     ({"state": "done", "status": "idle"}, ("answered", "")),
     ({"state": "failed"}, ("failed", "")),
     ({"state": "stopped"}, ("stopped", "")),
@@ -137,6 +142,39 @@ def test_a_copy_begins_at_the_users_own_last_commit(sandbox, claude):
         assert json.load(file) == {"worktree": {"baseRef": "head"}}
     runs.start(str(repo), "look", name="t", mode="look")
     assert "--settings" not in claude.calls("--bg")[1]["args"]
+
+
+def test_a_run_may_read_the_pictures_it_was_given_and_no_others(sandbox, claude):
+    if sys.platform == "win32":
+        assert runs.may_read(r"C:\Users\me\Sijil\media\ab.png") == "Read(//c/Users/me/Sijil/media/ab.png)"
+        assert runs.may_read(r"\\server\share\ab.png") == ""
+    else:
+        assert runs.may_read("/home/me/ab.png") == "Read(//home/me/ab.png)"
+    picture = str(sandbox.data / "ab.png")
+    runs.start(str(sandbox.work), "see", name="t", mode="look", pictures=[picture], todo_id=7)
+    args = claude.calls("--bg")[0]["args"]
+    file = Path(args[args.index("--settings") + 1])
+    assert json.loads(file.read_text(encoding="utf-8")) == {"permissions": {"allow": [runs.may_read(picture)]}}
+    assert "--add-dir" not in args and args[args.index("--tools") + 1] == runs.LOOK
+    both = json.loads(Path(runs.settings_for("change", [picture], 8)).read_text(encoding="utf-8"))
+    assert set(both) == {"worktree", "permissions"}
+    with open(sandbox.data / "claude-todo-7.json", encoding="utf-8"):
+        runs.tidy_settings([8])                                  # held open: no error, and gone the next time
+    runs.tidy_settings([8])
+    assert [p.name for p in sandbox.data.glob("claude-todo-*")] == ["claude-todo-8.json"]
+
+
+@pytest.mark.parametrize("found, called", [
+    (r"C:\Users\me\.local\bin\claude.exe", "claude"),
+    (r"C:\nodejs\claude.CMD", "claude.cmd"),               # not claude.ps1, which Windows would not run
+    (None, r"& 'C:\it''s here\claude.exe'"),
+])
+def test_what_a_terminal_calls_claude_by(monkeypatch, found, called):
+    from sijil import claudecli
+    monkeypatch.setattr(claudecli.shutil, "which", lambda name: found)
+    monkeypatch.setattr(claudecli, "find_claude", lambda: r"C:\it's here\claude.exe")
+    assert claudecli.in_powershell() == called
+    assert claudecli.launch_line(resume="ab12", program=called) == f"{called} --resume 'ab12'"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="junctions are Windows'")

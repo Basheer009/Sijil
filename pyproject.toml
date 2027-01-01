@@ -1,6 +1,6 @@
 [project]
 name = "sijil"
-version = "4.0.0"
+version = "4.0.1"
 description = "A desktop notebook for Claude Code: every session kept and searchable, beside your own notes, todos and commands"
 readme = "README.md"
 license = "MIT"

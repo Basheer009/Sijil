@@ -199,7 +199,7 @@
       <MenuItem icon="edit" label="Edit" onclick={() => todos.startEdit(t)} />
       <MenuItem icon="alarm" label={t.remind_at ? 'Change the reminder…' : 'Remind me…'} onclick={() => app.openSheet('todo-remind', { todo: t })} />
       <MenuItem icon="link" label="Link a note…" onclick={() => app.openSheet('todo-link-note', { todo: t })} />
-      {#if app.claudeCode && t.project_id && !atWork(t.run)}
+      {#if app.claudeCode && !atWork(t.run)}
         <MenuItem icon="claude" label={t.run ? 'Give to Claude again…' : 'Give to Claude…'} onclick={() => app.openSheet('todo-give', { todo: t })} />
       {/if}
     {/if}

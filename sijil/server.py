@@ -1160,8 +1160,7 @@ def create_app(
     def claude_open(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         """Start Claude Code in a terminal: in the project's folder, or - to
         resume a session - in the folder that session ran in."""
-        program = claudecli.find_claude()
-        if not program:
+        if not claudecli.find_claude():
             raise HTTPException(400, "Claude Code was not found on this computer. Install it"
                                      " (https://code.claude.com/docs), then try again.")
         owner = _owner(payload.get("project_id"))
@@ -1183,7 +1182,7 @@ def create_app(
         line = claudecli.launch_line(
             model=str(payload.get("model") or "").strip(), resume=resume,
             cont=bool(payload.get("continue")), args=args,
-            program="" if shutil.which("claude") else program)
+            program=claudecli.in_powershell())
         name = db.project(owner)["name"] if owner and db.project(owner) else "General"
         item = {"kind": "command", "shell": "powershell", "body": line, "title": f"Claude - {name}"}
         try:

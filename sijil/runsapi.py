@@ -12,7 +12,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import Body, FastAPI, HTTPException
 
-from . import commands, gitstate, runs, sessions
+from . import claudecli, commands, gitstate, media, runs, sessions
 from . import notify as notices
 
 EVERY = 3.0
@@ -84,21 +84,39 @@ class Keeper:
         session_id = str((row or {}).get("sessionId") or "") or run["session_id"]
         news: dict[str, Any] = {"session_id": session_id} if session_id != run["session_id"] else {}
         log = runs.log_of(session_id)
-        if state == "asks":
-            news |= {"state": state, "waits": (runs.wants(log) if log else "") or waits}
+        since = run["asked_at"] - 2
+        call = runs.wants(log, since) if log and state in ("asks", "question") else ""
+        if state == "asks" or call:
+            self.ended.pop(run["id"], None)
+            news |= {"state": "asks", "waits": call or waits}
         elif state == "working":
+            self.ended.pop(run["id"], None)
             news |= {"state": state, "waits": ""}
         else:
             # Right after a message it can still say how the last one ended;
             # the answer that counts is one given since.
-            said, context = runs.answer_in(log, run["asked_at"] - 2) if log else ("", 0)
+            said, context, failed = runs.answer_in(log, since) if log else ("", 0, False)
+            if state == "question" and not said and (run["state"], run["waits"]) == ("asks", ""):
+                return                                     # told before, and no word since
             first = self.ended.setdefault(run["id"], time.time())
             if not said and state != "stopped" and time.time() - first < LAST_WORDS:
                 return
             self.ended.pop(run["id"], None)
-            news |= {"state": "answered" if state == "gone" and said else state, "waits": "", "said": said,
+            if state == "question" and not said:
+                # Blocked, and nobody can say by what: open it and see.
+                self.tell(run, news | {"state": "asks", "waits": ""})
+                return
+            # An answer that ends by asking the user is an answer, to go on
+            # from: it stood at *needs you* without its words, and kept one of
+            # the three places (4.0.1).
+            if state in ("gone", "question") and said:
+                state = "answered"
+            news |= {"state": "failed" if failed and state == "answered" else state, "waits": "", "said": said,
                      "context": context, "ended_at": time.time(),
                      "changes": runs.changed(run["worktree"], run["base"]) if run["worktree"] else []}
+        self.tell(run, news)
+
+    def tell(self, run: dict[str, Any], news: dict[str, Any]) -> None:
         told = news.get("state") != run["state"] or news.get("waits", "") != run["waits"]
         if told or len(news) > 2:
             self.db.update_run(run["id"], **news)
@@ -143,6 +161,24 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
         # 409: the page offers to open Claude there, for the trust question.
         return HTTPException(409 if exc.untrusted else 400, str(exc))
 
+    def place_of(todo: dict[str, Any], asked: Any) -> str:
+        """The folder a todo is worked on in: its project's. One without - in
+        General, or its project's folder is not here - is worked on in the
+        project the user chose in the sheet, and stays where it is (4.0.1)."""
+        try:
+            return folder_of(todo["project_id"]) or (folder_of(int(asked)) if asked else "")
+        except (TypeError, ValueError):
+            return ""
+
+    def pictures_of(todo: dict[str, Any]) -> list[dict[str, Any]]:
+        out = []
+        for link in todo["links"]:
+            row = db.media_one(link["id"]) if link["kind"] == "media" else None
+            file = media.file_for(row["sha"], row["ext"]) if row else None
+            if file:
+                out.append({"title": "" if link["title"] == "Image" else link["title"], "path": str(file)})
+        return out
+
     def text_of(payload: dict[str, Any]) -> str:
         text = str(payload.get("text") or "").strip()
         if not text:
@@ -150,19 +186,23 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
         return text
 
     @app.get("/api/todos/{todo_id}/give")
-    def give_plan(todo_id: int) -> dict[str, Any]:
+    def give_plan(todo_id: int, project_id: Optional[int] = None) -> dict[str, Any]:
         """What the sheet shows before anything runs: the words for each way
-        of working, the folder, and what is not possible here and why."""
+        of working, the folder - or the projects to choose one from - and what
+        is not possible here and why."""
         todo = todo_of(todo_id)
-        folder = folder_of(todo["project_id"])
+        folder = place_of(todo, project_id)
+        places = [] if folder_of(todo["project_id"]) else [
+            {"id": p["id"], "name": p["name"]} for p in db.projects() if folder_of(p["id"])]
         cannot = ("" if folder else "This todo is in no project, so there is no folder for Claude to work in."
                   if not todo["project_id"] else "This project has no folder on this computer for Claude to work in.")
         notes = [n for link in todo["links"] if link["kind"] == "note" and (n := db.note(link["id"]))]
         turns = [r for link in todo["links"] if link["kind"] == "response" and (r := db.response(link["id"]))]
-        return {"folder": folder, "cannot": cannot,
+        pictures = pictures_of(todo)
+        return {"folder": folder, "cannot": cannot, "places": places,
                 "cannot_change": "" if cannot else runs.can_change(folder),
                 "uncommitted": gitstate.uncommitted(folder) or 0 if folder else 0,
-                "words": {mode: runs.words(todo["text"], mode, notes, turns) for mode in runs.MODES}}
+                "words": {mode: runs.words(todo["text"], mode, notes, turns, pictures) for mode in runs.MODES}}
 
     @app.post("/api/todos/{todo_id}/give")
     def give(todo_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -172,9 +212,11 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
             raise HTTPException(400, "Look only, or change files in a copy?")
         if model and not runs.MODEL.fullmatch(model):
             raise HTTPException(400, "That is not the name of a model.")
-        folder = folder_of(todo["project_id"])
+        folder = place_of(todo, payload.get("project_id"))
         if not folder:
             raise HTTPException(400, "There is no folder here for Claude to work in.")
+        # A picture whose line the user took out of the words is not opened to it.
+        pictures = [p["path"] for p in pictures_of(todo) if p["path"] in text]
         with keeper.lock:
             at_work = db.open_runs()
             if any(r["todo_id"] == todo_id for r in at_work):
@@ -190,7 +232,8 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
                         raise runs.RunProblem(why)
                     worktree = runs.worktree_name(folder, todo_id)
                 at = time.time()
-                job = runs.start(folder, text, name=runs.name_of(todo["text"]), mode=mode, model=model, worktree=worktree)
+                job = runs.start(folder, text, name=runs.name_of(todo["text"]), mode=mode, model=model, worktree=worktree,
+                                 pictures=pictures, todo_id=todo_id)
                 row = {}
                 with contextlib.suppress(runs.RunProblem):
                     row = runs.agents(folder).get(job) or {}
@@ -202,6 +245,7 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
                              model=model, sent=text, worktree=tree, at=at)
             if old:
                 keeper.let_go(old)
+            runs.tidy_settings(t for t, r in db.latest_runs().items() if r["job_id"])
         if tree:
             # What it changes is told from this commit, whatever is committed since.
             db.update_run(run["id"], base=runs.wait_for_worktree(Path(tree)))
@@ -241,7 +285,7 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
                 except runs.RunProblem as exc:
                     raise problem(exc) from exc
                 log = runs.log_of(run["session_id"])
-                said, context = runs.answer_in(log, run["asked_at"] - 2) if log else ("", 0)
+                said, context, _ = runs.answer_in(log, run["asked_at"] - 2) if log else ("", 0, False)
                 keeper.ended.pop(run["id"], None)
                 db.update_run(run["id"], state="stopped", waits="", said=said, context=context, ended_at=time.time(),
                               changes=runs.changed(run["worktree"], run["base"]) if run["worktree"] else [])
@@ -279,7 +323,8 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
         """The run in a terminal: to answer what it asks, or to talk on."""
         run = run_of(todo_id)
         tree = run["worktree"] if run["worktree"] and Path(run["worktree"]).is_dir() else ""
-        line = f"claude attach {run['job_id']}" if run["job_id"] else f"claude --resume {run['session_id']}"
+        claude = claudecli.in_powershell()
+        line = f"{claude} attach {run['job_id']}" if run["job_id"] else f"{claude} --resume {run['session_id']}"
         if not run["job_id"] and not run["session_id"]:
             raise HTTPException(400, "Claude Code does not know this one any more.")
         item = {"kind": "command", "shell": "powershell", "body": line, "title": runs.name_of(todo_of(todo_id)["text"])}

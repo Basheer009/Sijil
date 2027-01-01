@@ -7,7 +7,7 @@ from fakeclaude import answer as words
 from fakeclaude import mangle, write_session
 from test_runs import repository
 
-from sijil import notify, runsapi
+from sijil import notify, runs, runsapi
 
 
 @pytest.fixture
@@ -152,6 +152,139 @@ def test_three_at_once_and_a_folder_nobody_trusted(client, claude, given):
     assert [give(client, t).status_code for t in [todo, *more]] == [200, 200, 200, 400]
 
 
+def test_an_answer_that_ends_with_a_question_is_an_answer(client, claude, given):
+    """Claude Code calls it `blocked`. It stood at *needs you* without a word,
+    for good, and took one of the three places."""
+    _, _, todo = given
+    claude.says(text="Ints or floats?", read="calc.py")
+    run = give(client, todo).json()["run"]
+    claude.now(run["job_id"], state="blocked", status="idle")
+    assert not KEEPERS[-1].look()
+    row = client.get("/api/todos", params={"scope": "all"}).json()["items"][0]["run"]
+    assert (row["state"], row["said"]) == ("answered", "Ints or floats?")
+    # One with a call that waits for leave is not over, whatever it said before.
+    claude.says(text="", call="npm test")
+    run = give(client, todo).json()["run"]
+    claude.now(run["job_id"], state="blocked", status="idle")
+    assert KEEPERS[-1].look()
+    row = client.get("/api/todos", params={"scope": "all"}).json()["items"][0]["run"]
+    assert (row["state"], row["waits"]) == ("asks", "Bash: npm test")
+
+
+def run_now(client):
+    return client.get("/api/todos", params={"scope": "all"}).json()["items"][0]["run"]
+
+
+def say_more(repo, run, text, **extra):
+    import json
+    with open(_log(repo, run), "a", encoding="utf-8") as out:
+        out.write(json.dumps({"type": "assistant", "uuid": str(time.time()), **extra,
+                              "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".999Z",
+                              "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}) + "\n")
+
+
+def test_the_question_itself_is_shown_however_short(client, claude, given):
+    repo, _, todo = given
+    claude.says(text="I will read calc.py and its tests first, to see how add is used and what calls it. " * 3)
+    run = give(client, todo).json()["run"]
+    say_more(repo, run, "Ints or floats?")
+    claude.now(run["job_id"], state="blocked", status="idle")
+    KEEPERS[-1].look()
+    assert run_now(client)["said"].endswith("calls it.\n\nInts or floats?")
+
+
+def test_a_call_from_before_it_was_stopped_is_not_waited_for(client, claude, given):
+    _, _, todo = given
+    claude.says(text="", call="npm test", state="blocked", waitingFor="permission prompt")
+    run = give(client, todo).json()["run"]
+    KEEPERS[-1].look()
+    assert run_now(client)["waits"] == "Bash: npm test"
+    client.post(f"/api/todos/{todo['id']}/run/stop")
+    time.sleep(3.1)                                              # the log's own clock has whole seconds, and two are let pass
+    claude.says(text="No tests, then. Ints or floats?")
+    client.post(f"/api/todos/{todo['id']}/run/go-on", json={"text": "do not run the tests"})
+    claude.now(run["job_id"], state="blocked", status="idle")
+    KEEPERS[-1].look()
+    row = run_now(client)
+    assert (row["state"], row["said"]) == ("answered", "No tests, then. Ints or floats?")
+
+
+def test_words_that_come_late_are_waited_for_and_told_once(client, claude, given, monkeypatch):
+    repo, _, todo = given
+    claude.says(text="")
+    run = give(client, todo).json()["run"]
+    keeper, shown = KEEPERS[-1], []
+    keeper.notify = shown.append
+    client.patch("/api/settings", json={"notify": True})
+    claude.now(run["job_id"], state="blocked", status="idle")
+    assert keeper.look() and not shown and run_now(client)["state"] == "working"
+    say_more(repo, run, "Ints or floats?")
+    assert not keeper.look() and [n.title for n in shown] == ["Claude answered a todo - calc"]
+    # No words at all: after a while it is the user's to look at, said once.
+    monkeypatch.setattr(runsapi, "LAST_WORDS", 0)
+    shown.clear()
+    claude.says(text="")
+    run = give(client, todo).json()["run"]
+    keeper = KEEPERS[-1]
+    keeper.notify = shown.append
+    claude.now(run["job_id"], state="blocked", status="idle")
+    assert keeper.look() and keeper.look() and not keeper.ended
+    assert run_now(client)["state"] == "asks" and [n.title for n in shown] == ["Claude needs you - calc"]
+
+
+def test_an_error_of_claude_codes_own_is_no_answer(client, claude, given):
+    repo, _, todo = given
+    claude.says(text="")
+    run = give(client, todo).json()["run"]
+    say_more(repo, run, "Not logged in · Please run /login", isApiErrorMessage=True)
+    claude.now(run["job_id"], state="blocked", status="idle")
+    KEEPERS[-1].look()
+    row = run_now(client)
+    assert (row["state"], row["said"]) == ("failed", "Not logged in · Please run /login")
+
+
+def test_a_todo_in_general_is_worked_on_where_the_user_says(client, claude, given):
+    repo, project, _ = given
+    loose = client.post("/api/todos", json={"text": "Look at add"}).json()
+    plan = client.get(f"/api/todos/{loose['id']}/give").json()
+    assert plan["places"] == [{"id": project["id"], "name": project["name"]}] and plan["cannot"]
+    plan = client.get(f"/api/todos/{loose['id']}/give", params={"project_id": project["id"]}).json()
+    assert (plan["folder"], plan["cannot"], plan["cannot_change"]) == (str(repo), "", "")
+    row = give(client, loose, project_id=project["id"]).json()
+    assert row["project_id"] is None and row["run"]["folder"] == str(repo)
+    assert claude.calls("--bg")[0]["cwd"] == str(repo)
+    # One with a folder of its own is not sent to another.
+    own = client.get(f"/api/todos/{given[2]['id']}/give", params={"project_id": 999}).json()
+    assert own["folder"] == str(repo) and own["places"] == []
+
+
+def test_a_linked_picture_is_in_the_words_and_may_be_read(client, claude, given):
+    import base64
+    import io
+    import json
+
+    from PIL import Image
+    _, project, _ = given
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "red").save(out, "PNG")
+    picture = client.post("/api/media/upload", json={"project_id": project["id"], "name": "the error.png",
+                                                     "data": base64.b64encode(out.getvalue()).decode()}).json()
+    picture = picture.get("item") or picture
+    todo = client.post("/api/todos", json={"text": "Fix this", "project_id": project["id"],
+                                           "links": [{"kind": "media", "id": picture["id"]}]}).json()
+    path = client.get(f"/api/media/{picture['id']}").json()["path"]
+    text = client.get(f"/api/todos/{todo['id']}/give").json()["words"]["look"]
+    assert f"A picture it links to - the error. Look at it with Read:\n\n{path}" in text
+    give(client, todo)
+    args = claude.calls("--bg")[0]["args"]
+    with open(args[args.index("--settings") + 1], encoding="utf-8") as file:
+        assert json.load(file) == {"permissions": {"allow": [runs.may_read(path)]}}
+    # Taken out of the words, it is not opened to Claude either.
+    KEEPERS[-1].look()
+    client.post(f"/api/todos/{todo['id']}/give", json={"text": "Fix it without the picture"})
+    assert "--settings" not in claude.calls("--bg")[1]["args"]
+
+
 def test_what_cannot_be_given_says_why(client, claude, given):
     loose = client.post("/api/todos", json={"text": "call the bank"}).json()
     assert "no project" in client.get(f"/api/todos/{loose['id']}/give").json()["cannot"]
@@ -174,6 +307,22 @@ def test_notices_say_the_todo():
     asks = notify.run(run, "asks", "Bash: npm test")
     assert asks.title == "Claude needs you - calc" and asks.text == "Fix it\nIt asks to run: Bash: npm test"
     assert notify.run(run, "failed").title == "A todo Claude could not finish - calc"
+    # The command is what the user has to see, however long the todo is.
+    long = notify.run({**run, "text": "word " * 60}, "asks", "Bash: npm test").text
+    assert "Bash: npm test" in long and len(long) < 255
+
+
+def test_a_notification_fits_what_windows_holds():
+    """One character more and it raised, unseen: nothing was shown."""
+    from sijil import tray
+    shown = []
+    here = tray.Tray(None, None, None)
+    here._icon = type("Icon", (), {"notify": lambda self, text, title: shown.append((text, title))})()
+    here.notify("Claude needs you - " + "a-long-project-name-" * 4, "It asks to run: " + "x" * 400)
+    here.notify("Short", "سجل 🙂" * 60)
+    (text, title), (other, short) = shown
+    assert len(title) == 63 and title.endswith("…") and len(text) == 255 and short == "Short"
+    assert len(other.encode("utf-16-le")) // 2 <= 255 and other.endswith("…")
 
 
 def test_undo_brings_the_answer_back_and_a_changed_copy_is_never_lost(client, claude, given):

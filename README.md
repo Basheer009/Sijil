@@ -109,8 +109,9 @@ Around them:
 
 ![A todo with Claude's answer under it](assets/screenshots/todos-light.png)
 
-*Give to Claude* on a project's todo shows the words that will be sent, with the
-notes and answers it links to, and two choices:
+*Give to Claude* on a todo shows the words that will be sent, with the notes,
+answers and pictures it links to, and two choices. A todo in General asks which
+project to work in.
 
 - **Look only**: Claude reads the project and answers. It has no tool that
   could change a file.

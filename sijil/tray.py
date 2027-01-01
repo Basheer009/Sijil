@@ -19,6 +19,18 @@ from typing import Any, Callable, Optional
 
 # Shell_NotifyIcon's word for a click on the notification itself.
 NIN_BALLOONUSERCLICK = 0x0405
+# What a notification holds in Windows' own structure, its closing zero left
+# out. One character more and the call raises, so nothing was shown at all: a
+# project with a long name, a session that asked for a long command (4.0.1).
+TITLE, TEXT = 63, 255
+
+
+def fit(text: str, most: int) -> str:
+    """`text` in `most` characters as Windows counts them (an emoji is two)."""
+    wide = text.encode("utf-16-le", "replace")
+    if len(wide) <= most * 2:
+        return text
+    return wide[:(most - 1) * 2].decode("utf-16-le", "ignore").rstrip() + "…"
 
 
 class Tray:
@@ -74,7 +86,7 @@ class Tray:
         # The newest notification is the one a click can mean.
         self._on_click = on_click
         with contextlib.suppress(Exception):
-            icon.notify(text, title)
+            icon.notify(fit(text, TEXT), fit(title, TITLE))
 
     def _hear_clicks(self, icon: Any) -> None:
         """Wrap pystray's handler of the icon's messages (its Windows backend
