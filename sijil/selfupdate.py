@@ -36,7 +36,7 @@ import time
 import zipfile
 from ctypes import wintypes
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from . import __version__, children, instance, updates
 from .config import DATA_DIR, DB_FILE, DIST_DIR
@@ -97,7 +97,12 @@ def prepare(found: dict[str, Any], say: Say) -> dict[str, Any]:
         raise UpdateProblem(f"You are on {__version__} already.")
     here = folder()
     _room(here, 120_000_000, "")
-    _room(DATA_DIR, 60_000_000 + sum(p.stat().st_size for p in notebook_files()), " to keep a copy of your notebook")
+    # Twice: the new Sijil backs it up at its launch, beside the copy made here.
+    _room(DATA_DIR, 60_000_000 + 2 * sum(p.stat().st_size for p in notebook_files()), " to keep a copy of your notebook")
+    if _at_it(here, others=True):
+        raise UpdateProblem("Another Sijil in this folder is putting a new version in right now. Wait for it.")
+    with contextlib.suppress(OSError):
+        _mark(here).write_text(str(os.getpid()), encoding="ascii")
     tidy(now=True)
     package = UPDATE_DIR / f"Sijil-{version}-windows.zip"
     new = {name: here / f"{Path(name).stem}.{version}.new.exe" for name in EXES}
@@ -110,6 +115,7 @@ def prepare(found: dict[str, Any], say: Say) -> dict[str, Any]:
     except BaseException:
         for path in new.values():
             _gone(path)
+        _gone(_mark(here))
         raise
     finally:
         package.unlink(missing_ok=True)
@@ -191,7 +197,7 @@ def swap(plan: dict[str, Any]) -> int:
     here, to = Path(plan["folder"]), str(plan["to"])
     copy = UPDATE_DIR / f"notebook-{plan['from']}"
     moved: list[tuple[Path, Path]] = []
-    why = ""
+    why = kept = ""
     started = False
     try:
         _wait_for_webview()
@@ -213,18 +219,22 @@ def swap(plan: dict[str, Any]) -> int:
         proc = start(here / EXES[0])
         why = watch(proc)
         if not why:
+            _gone(_mark(here))
             return 0
         end_tree(proc.pid)
     except OSError as exc:
         why = f"Windows would not let it: {exc.strerror or exc}"
-    _put_back(here, to, moved, copy if started else None)
-    write_state({"stage": "failed", "from": plan["from"], "to": to, "why": why, "at": time.time()})
+    _put_back(here, to, moved)
+    if started:
+        kept = _notebook_back(copy)
+    _gone(_mark(here))
+    write_state({"stage": "failed", "from": plan["from"], "to": to, "why": why, "kept": kept, "at": time.time()})
     instance.release()
     start(here / EXES[0])
     return 1
 
 
-def _put_back(here: Path, to: str, moved: list[tuple[Path, Path]], copy: Optional[Path]) -> None:
+def _put_back(here: Path, to: str, moved: list[tuple[Path, Path]]) -> None:
     for old, current in moved:
         with contextlib.suppress(OSError):
             if current.exists():
@@ -233,18 +243,38 @@ def _put_back(here: Path, to: str, moved: list[tuple[Path, Path]], copy: Optiona
                 _gone(failed)
         with contextlib.suppress(OSError):
             _again(lambda a=old, b=current: os.rename(a, b))
-    if copy is None:
-        return
-    # Each file's copy is whole beside it before the other one goes.
-    saved = [p for p in copy.iterdir() if p.is_file()]
-    for path in notebook_files():
-        if path.name.endswith(("-wal", "-shm")):
-            _gone(path)
-    for path in saved:
-        staged = DATA_DIR / f"{path.name}.back"
-        with contextlib.suppress(OSError):
-            shutil.copy2(path, staged)
-            _again(lambda a=staged, b=DATA_DIR / path.name: os.replace(a, b))
+
+
+def _notebook_back(copy: Path) -> str:
+    """The notebook as it was, in the place of the one the new Sijil opened.
+    Only by renaming: a full disk may be what stopped the new one, and it must
+    not stop this. All of it or nothing - '' when it is back, else where the
+    good copy is, out of `tidy`'s way."""
+    aside: list[tuple[Path, Path]] = []
+    placed: list[tuple[Path, Path]] = []
+    try:
+        for path in notebook_files():
+            away = path.with_name(f"{path.name}.failed")
+            _again(lambda a=path, b=away: os.replace(a, b))
+            aside.append((away, path))
+        for path in [p for p in copy.iterdir() if p.is_file()]:
+            target = DB_FILE.with_name(path.name)
+            _again(lambda a=path, b=target: os.replace(a, b))
+            placed.append((target, path))
+    except OSError:
+        for now, was in [*reversed(placed), *reversed(aside)]:
+            with contextlib.suppress(OSError):
+                _again(lambda a=now, b=was: os.replace(a, b))
+        safe = copy.with_name(f"kept-{copy.name}-{int(time.time())}")
+        try:
+            _again(lambda: os.rename(copy, safe))
+        except OSError:
+            safe = copy
+        return str(safe)
+    for away, _ in aside:
+        _gone(away)
+    shutil.rmtree(copy, ignore_errors=True)
+    return ""
 
 
 def start(exe: Path) -> "subprocess.Popen[bytes]":
@@ -336,7 +366,8 @@ def failed() -> dict[str, Any]:
         return {}
     if not state.get("told"):
         write_state({**state, "told": True})
-    return {"to": str(state.get("to") or ""), "why": str(state.get("why") or ""), "fresh": not state.get("told")}
+    return {"to": str(state.get("to") or ""), "why": str(state.get("why") or ""), "kept": str(state.get("kept") or ""),
+            "fresh": not state.get("told")}
 
 
 # ── small things ────────────────────────────────────────────────────────────
@@ -392,14 +423,32 @@ def _free_name(here: Path, stem: str) -> Path:
     raise OSError("too many old versions beside Sijil.exe")
 
 
+def _mark(here: Path) -> Path:
+    """Beside the exes while a Sijil exchanges them, with its pid: another one
+    in this folder, with a notebook of its own, does not know of it."""
+    return here / "Sijil.updating"
+
+
+def _at_it(here: Path, others: bool = False) -> bool:
+    """Whether a Sijil that still runs is exchanging the exes in `here`;
+    `others`: one that is not this."""
+    try:
+        pid = int(_mark(here).read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return False
+    return not (others and pid == os.getpid()) and any(p == pid for p, _parent, _name in _processes())
+
+
 def tidy(now: bool = False) -> None:
     """Take away what the last update left: the old exes, once nothing runs
     them any more, and the notebook's copy after two weeks. `now`: the next
     update makes its own copy."""
-    if read_state().get("stage") in UNDER_WAY and not now:
-        return                                    # an older Sijil may still want them
+    if not now and (read_state().get("stage") in UNDER_WAY or _at_it(folder())):
+        return                                    # an older Sijil may still want them, or one is at it now
     if getattr(sys, "frozen", False) and not updates.by_winget():
         with contextlib.suppress(OSError):
+            if not now:
+                _mark(folder()).unlink(missing_ok=True)     # of one that was ended in the middle
             for path in folder().iterdir():
                 if _LEFT.fullmatch(path.name):
                     with contextlib.suppress(OSError):     # still running: the next launch

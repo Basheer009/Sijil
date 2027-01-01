@@ -168,8 +168,10 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
     def give(todo_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         todo = todo_of(todo_id)
         text, mode, model = text_of(payload), str(payload.get("mode") or "look"), str(payload.get("model") or "").strip()
-        if mode not in runs.MODES or model.startswith("-"):
+        if mode not in runs.MODES:
             raise HTTPException(400, "Look only, or change files in a copy?")
+        if model and not runs.MODEL.fullmatch(model):
+            raise HTTPException(400, "That is not the name of a model.")
         folder = folder_of(todo["project_id"])
         if not folder:
             raise HTTPException(400, "There is no folder here for Claude to work in.")
@@ -230,15 +232,16 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
 
     @app.post("/api/todos/{todo_id}/run/stop")
     def stop(todo_id: int) -> dict[str, Any]:
-        run = run_of(todo_id)
-        if run["state"] in runs.OPEN:
-            try:
-                runs.stop(run["folder"], run["job_id"])
-            except runs.RunProblem as exc:
-                raise problem(exc) from exc
-            log = runs.log_of(run["session_id"])
-            said, context = runs.answer_in(log, run["asked_at"] - 2) if log else ("", 0)
-            with keeper.lock:
+        # Under the watch's lock: it would tell of a run that ended by itself.
+        with keeper.lock:
+            run = run_of(todo_id)
+            if run["state"] in runs.OPEN:
+                try:
+                    runs.stop(run["folder"], run["job_id"])
+                except runs.RunProblem as exc:
+                    raise problem(exc) from exc
+                log = runs.log_of(run["session_id"])
+                said, context = runs.answer_in(log, run["asked_at"] - 2) if log else ("", 0)
                 keeper.ended.pop(run["id"], None)
                 db.update_run(run["id"], state="stopped", waits="", said=said, context=context, ended_at=time.time(),
                               changes=runs.changed(run["worktree"], run["base"]) if run["worktree"] else [])
@@ -248,15 +251,16 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
     def drop(todo_id: int) -> dict[str, Any]:
         """Throw it away: the answer here, and its copy with what it changed.
         The page asked first. The conversation stays Claude Code's."""
-        run = run_of(todo_id)
-        try:
-            if run["job_id"]:
-                runs.stop(run["folder"], run["job_id"])
-            if run["worktree"]:
-                runs.drop_worktree(run["folder"], run["worktree"])
-        except runs.RunProblem as exc:
-            raise problem(exc) from exc
-        db.delete_run(run["id"])
+        with keeper.lock:
+            run = run_of(todo_id)
+            try:
+                if run["job_id"]:
+                    runs.stop(run["folder"], run["job_id"])
+                if run["worktree"]:
+                    runs.drop_worktree(run["folder"], run["worktree"])
+            except runs.RunProblem as exc:
+                raise problem(exc) from exc
+            db.delete_run(run["id"])
         keeper.let_go(run)
         return todo_of(todo_id)
 
@@ -285,5 +289,6 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
             raise HTTPException(400, str(exc)) from exc
         except OSError as exc:
             raise HTTPException(400, f"Could not open a terminal: {exc.strerror or exc}") from exc
-        # What is said there is a new answer: followed again from now on.
+        # What is said there from now on is the session's, in Sessions, and it
+        # is told of like any other; the todo keeps the answer it got.
         return {"ok": True, "line": line}

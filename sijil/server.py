@@ -2352,8 +2352,11 @@ def create_app(
                     if not db.settings()["notify"]:
                         watcher.seen.clear()
                         continue
-                    # A todo's run is told by its own watch, by the todo's name.
-                    others = [s for s in live_sessions() if not s["todo"]]
+                    # A todo's run is told by its own watch, by the todo's name,
+                    # until it is answered; opened in a terminal after that, it
+                    # is a session like the others.
+                    at_work = {r["session_id"] for r in db.open_runs()}
+                    others = [s for s in live_sessions() if s["session_id"] not in at_work]
                     for notice in watcher.tick(others, notices.in_front):
                         notify(notice)
                     now = time.time()

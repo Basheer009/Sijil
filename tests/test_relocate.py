@@ -12,6 +12,8 @@ import pytest
 
 from fakeclaude import answer, mangle, write_claude_json, write_session
 
+from sijil.db import Database
+
 
 @pytest.fixture
 def harbour(sandbox, client):
@@ -60,6 +62,10 @@ def test_move_takes_everything_along(client, sandbox, harbour):
     old, new, log = harbour["old"], harbour["new"], harbour["log"]
     pid = projects(client)["harbour"]["id"]
     command = client.post("/api/commands", json={"project_id": pid, "body": "npm test", "cwd": str(old / "docs")}).json()
+    todo = client.post("/api/todos", json={"project_id": pid, "text": "Look at the lamp"}).json()
+    notebook = Database()
+    notebook.update_run(notebook.add_run(todo["id"], job_id="a", session_id="", folder=str(old), mode="change", model="", sent="x",
+                                         worktree=str(old / ".claude" / "worktrees" / "todo-1"))["id"], state="answered")
     recent = sandbox.home / "AppData" / "Roaming" / "Google" / "AndroidStudio2026.1" / "options" / "recentProjects.xml"
     recent.parent.mkdir(parents=True)
     recent.write_text(f'<entry key="{old.as_posix()}"/><entry key="{harbour["beside"].as_posix()}"/>', encoding="utf-8")
@@ -98,6 +104,8 @@ def test_move_takes_everything_along(client, sandbox, harbour):
     now = projects(client)
     assert now["port"]["id"] == pid and "harbour" not in now
     assert client.get(f"/api/commands?project_id={pid}").json()["items"][0]["cwd"] == str(new / "docs"), command
+    run = client.get("/api/todos", params={"project_id": pid}).json()["items"][0]["run"]
+    assert (run["folder"], run["worktree"]) == (str(new), str(new / ".claude" / "worktrees" / "todo-1"))
     assert client.post("/api/sessions/sync", json={}).json()["created"] == 0
     assert set(projects(client)) == {"port", "docs", "harbour2"}
 

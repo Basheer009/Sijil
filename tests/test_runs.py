@@ -2,7 +2,9 @@
 answers are read - by a stand-in that answers like the real one. No test runs
 a model."""
 
+import json
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -72,7 +74,7 @@ def test_a_run_answers_and_goes_on_in_the_same_session(sandbox, claude):
     job = runs.start(str(sandbox.work), said, name="Look & see", mode="look")
     assert claude.calls("--bg")[0]["stdin"] == said
     row = runs.agents()[job]
-    assert row["name"] == "Look & see" and runs.state_of(row)[0] == "answered"
+    assert row["name"] == "Look + see" and runs.state_of(row)[0] == "answered"
     log = runs.log_of(row["sessionId"])
     assert runs.answer_in(log)[0] == "Pear."                     # far too short for a sync to file
     assert runs.answer_in(log, after=time.time() + 60)[0] == ""  # not the answer to what was just asked
@@ -115,6 +117,58 @@ def test_a_copy_to_change_is_a_worktree_and_goes_only_on_a_word(sandbox, claude)
             runs.drop_worktree(str(repo), str(other))
     runs.drop_worktree(str(repo), str(tree))
     assert not tree.exists() and runs.worktree_name(str(repo), 12) == "todo-12"
+
+
+def test_nothing_in_a_todo_reaches_the_command_line():
+    for text in ('Fix the "Save & close" button', 'a 24" screen & echo hi> x.txt & rem', "100%PATH% ^ | <b>!"):
+        args = runs.start_args(runs.name_of(text), "look", "haiku")
+        assert not set('"&|<>%^!') & set("".join(args)) and args[2] and "--tools" in args
+    assert runs.start_args('"&"', "look")[2] == "'+'"
+    for model, fine in (("haiku", True), ("opus[1m]", True), ("claude-opus-5-6", True), ("us.anthropic.x:0/y", True),
+                        ("--bare", False), ('x" & calc', False), ("a b", False)):
+        assert bool(runs.MODEL.fullmatch(model)) is fine
+
+
+def test_a_copy_begins_at_the_users_own_last_commit(sandbox, claude):
+    repo = repository(sandbox.work / "calc")
+    runs.start(str(repo), "fix", name="t", mode="change", worktree="todo-1")
+    args = claude.calls("--bg")[0]["args"]
+    with open(args[args.index("--settings") + 1], encoding="utf-8") as file:
+        assert json.load(file) == {"worktree": {"baseRef": "head"}}
+    runs.start(str(repo), "look", name="t", mode="look")
+    assert "--settings" not in claude.calls("--bg")[1]["args"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions are Windows'")
+def test_throwing_a_copy_away_leaves_what_it_links_to(sandbox, claude):
+    repo = repository(sandbox.work / "calc")
+    (repo / "node_modules" / "lib").mkdir(parents=True)
+    (repo / "node_modules" / "lib" / "index.js").write_text("mine", encoding="utf-8")
+    runs.start(str(repo), "fix", name="t", mode="change", worktree="todo-1")
+    tree = runs.worktree_path(str(repo), "todo-1")
+    assert runs.wait_for_worktree(tree)
+    (tree / "deep").mkdir()
+    for link in (tree / "node_modules", tree / "deep" / "again"):
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(repo / "node_modules")], check=True, capture_output=True)
+    runs.drop_worktree(str(repo), str(tree))
+    assert not tree.exists()
+    assert (repo / "node_modules" / "lib" / "index.js").read_text(encoding="utf-8") == "mine"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows keeps a folder a program is in")
+def test_a_copy_a_terminal_was_in_goes_at_the_next_try(sandbox, claude):
+    repo = repository(sandbox.work / "calc")
+    runs.start(str(repo), "fix", name="t", mode="change", worktree="todo-1")
+    tree = runs.worktree_path(str(repo), "todo-1")
+    assert runs.wait_for_worktree(tree)
+    inside = subprocess.Popen([sys.executable, "-c", "input()"], cwd=tree, stdin=subprocess.PIPE)
+    try:
+        with pytest.raises(runs.RunProblem, match="a terminal"):
+            runs.drop_worktree(str(repo), str(tree))
+    finally:
+        inside.communicate(b"\n")
+    runs.drop_worktree(str(repo), str(tree))
+    assert not tree.exists() and runs.worktree_name(str(repo), 1) == "todo-1"
 
 
 def test_the_newest_run_is_the_todos(sandbox):

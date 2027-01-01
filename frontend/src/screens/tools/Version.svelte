@@ -28,7 +28,7 @@
 {#if app.updateFailed.to}
   <div class="notice mb-4">
     <div>
-      <b>Sijil {app.updateFailed.to} did not start here, so {app.version} is back</b>, with your notebook as it was before.
+      <b>Sijil {app.updateFailed.to} did not start here, so {app.version} is back</b>{#if app.updateFailed.kept}. Your notebook could not be put back: this is how the new version left it. As it was before, it is in <code>{app.updateFailed.kept}</code>; that copy stays.{:else}, with your notebook as it was before.{/if}
       {#if app.updateFailed.why}<div class="text-ink-4 mt-1">What happened: {app.updateFailed.why}.</div>{/if}
     </div>
   </div>

@@ -58,7 +58,7 @@ class App {
   /** A newer Sijil, when a check found one (3.17); `version` '' is none. */
   update = $state<{ version: string; title?: string; url?: string; winget?: boolean; cannot?: string }>({ version: '' });
   /** The last update, when it did not work and the old Sijil came back (3.21). */
-  updateFailed = $state<{ to?: string; why?: string; fresh?: boolean }>({});
+  updateFailed = $state<{ to?: string; why?: string; kept?: string; fresh?: boolean }>({});
   /** Claude Code is on this computer: a todo can be given to it (4.0). */
   claudeCode = $state(false);
   /** An update under way: what it does now, and how far. */

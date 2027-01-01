@@ -9,6 +9,7 @@ import threading
 import time
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -99,7 +100,8 @@ def test_a_download_needs_this_repository_and_a_digest():
 def test_prepare_puts_the_new_ones_beside_the_old_and_touches_neither(release, installed):
     plan = prepare()
     assert plan["from"] == __version__ and plan["to"] == NEW
-    assert names(installed) == sorted(["Sijil.exe", "SijilMCP.exe", f"Sijil.{NEW}.new.exe", f"SijilMCP.{NEW}.new.exe"])
+    assert names(installed) == sorted(["Sijil.exe", "SijilMCP.exe", f"Sijil.{NEW}.new.exe", f"SijilMCP.{NEW}.new.exe",
+                                       "Sijil.updating"])
     assert (installed / "Sijil.exe").read_bytes() == b"MZ old app"
     assert not list(selfupdate.UPDATE_DIR.glob("*.zip"))
 
@@ -207,6 +209,48 @@ def test_the_old_one_comes_back_with_the_notebook_as_it_was(release, installed, 
     assert not selfupdate.failed()["fresh"]                   # said once by itself
     if how == "crashes":
         assert "KeyError" in said["why"]
+
+
+def test_a_notebook_that_cannot_go_back_is_told_and_its_good_copy_stays(release, installed, sandbox, monkeypatch):
+    plan = prepare()
+
+    def upgrades():
+        (sandbox.data / "sijil.db").write_bytes(b"upgraded past reading")
+        (sandbox.data / "sijil.db-wal").write_bytes(b"and more")
+    launch(monkeypatch, upgrades, code=1)
+    real = selfupdate.os.replace
+
+    def refuse(a, b):
+        if "notebook-" in str(a) and str(b).endswith("sijil-steps.db"):
+            raise OSError(28, "No space left on device")
+        return real(a, b)
+    monkeypatch.setattr(selfupdate.os, "replace", refuse)
+    monkeypatch.setattr(selfupdate, "_again", lambda do, seconds=0: do())
+    assert selfupdate.swap(plan) == 1
+    # All of it or nothing: as the new one left it, with its own WAL.
+    assert (sandbox.data / "sijil.db").read_bytes() == b"upgraded past reading"
+    assert (sandbox.data / "sijil.db-wal").read_bytes() == b"and more"
+    kept = Path(selfupdate.failed()["kept"])
+    assert (kept / "sijil.db").read_bytes() == b"notebook as it was"
+    assert (kept / "sijil-steps.db").read_bytes() == b"steps as they were"
+    selfupdate.tidy(now=True)
+    assert (kept / "sijil.db").is_file()
+
+
+def test_tidying_waits_while_the_new_ones_are_being_put_in(release, installed, monkeypatch):
+    monkeypatch.setattr(selfupdate.sys, "frozen", True, raising=False)
+    plan = prepare()
+    (installed / "SijilMCP.3.0.0.old.exe").write_bytes(b"MZ")
+    selfupdate.tidy()                                         # 30 s after the launch, the download just unpacked
+    assert all(Path(p).is_file() for p in plan["new"].values()) and (installed / "SijilMCP.3.0.0.old.exe").is_file()
+    monkeypatch.setattr(selfupdate.os, "getpid", lambda: -5)  # a second Sijil in this folder
+    with pytest.raises(updates.UpdateProblem, match="Another Sijil"):
+        prepare()
+    selfupdate.tidy()
+    assert all(Path(p).is_file() for p in plan["new"].values())
+    monkeypatch.setattr(selfupdate, "_processes", lambda: [])  # the one that was at it was ended
+    selfupdate.tidy()
+    assert names(installed) == ["Sijil.exe", "SijilMCP.exe"]
 
 
 def test_an_exe_windows_will_not_rename_leaves_everything_as_it_was(release, installed, monkeypatch):

@@ -115,7 +115,7 @@ notes and answers it links to, and two choices:
 - **Look only**: Claude reads the project and answers. It has no tool that
   could change a file.
 - **Change files in a copy**: in a git project, Claude works in a worktree of its
-  own. The todo lists what it changed there; your files stay as they are, and
+  own, from your last commit. The todo lists what it changed there; your files stay as they are, and
   Sijil never merges, commits or pushes. A command that needs your leave waits
   for it, and the todo says so.
 

@@ -23,7 +23,7 @@ RELEASES: list[dict[str, Any]] = [
                 "the background, in the project's folder, and its answer comes back under the todo. You see the words before "
                 "they are sent, with the linked notes and answers, and can change them.",
                 "Look only: Claude reads the project and changes nothing. Or Change files in a copy: in a git project it "
-                "works in a copy of its own (a worktree), and the todo lists the files it changed. Your files stay as they "
+                "works in a copy of your last commit (a worktree), and the todo lists the files it changed. Your files stay as they "
                 "are; Sijil never merges, commits or pushes.",
                 "When it asks leave for a command, the todo says for which one; Answer in Claude opens the session where you "
                 "say yes or no. Then tick the todo, write one more message, open the session in a terminal, keep the answer "

@@ -1230,7 +1230,8 @@ class Database:
                     conn.execute("UPDATE claude_sessions SET cwd = ?, path = ? WHERE session_id = ?",
                                  (cwd or row["cwd"], path, row["session_id"]))
             for table, column in (("commands", "cwd"), ("commands", "body"), ("media", "source_path"), ("claude_files", "path"),
-                                  ("claude_changes", "path"), ("claude_changes", "folder")):
+                                  ("claude_changes", "path"), ("claude_changes", "folder"),
+                                  ("todo_runs", "folder"), ("todo_runs", "worktree")):
                 only = " AND kind = 'file'" if column == "body" else ""       # a command line is the user's text
                 for row in conn.execute(f"SELECT DISTINCT {column} AS at FROM {table} WHERE {column} != ''{only}").fetchall():
                     to = moved(row["at"])

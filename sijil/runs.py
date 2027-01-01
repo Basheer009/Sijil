@@ -37,6 +37,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -44,6 +46,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import children, claudecli, sessions
+from .config import DATA_DIR
 
 TIMEOUT = 45
 LOOK = "Read,Glob,Grep"
@@ -92,13 +95,21 @@ def name_of(todo: str) -> str:
 
 # ── asking Claude Code ──────────────────────────────────────────────────────
 
-def start_args(name: str, mode: str, model: str = "", worktree: str = "") -> list[str]:
+# What cmd.exe acts on, in quotes or not. Claude Code from npm is a `claude.cmd`,
+# and a quote in a todo ended the command line there: the limits after it were
+# lost, and what followed an `&` ran.
+_CMD = str.maketrans({'"': "'", "&": "+", **dict.fromkeys("%|<>^!", " ")})
+MODEL = re.compile(r"[A-Za-z0-9][\w.:/@\[\]-]*", re.ASCII)
+
+
+def start_args(name: str, mode: str, model: str = "", worktree: str = "", settings: str = "") -> list[str]:
     """Everything after `claude`. The words go in through stdin: a command
     line on Windows ends at 32,000 characters, and a `claude.cmd` would read
     the quotes in them."""
-    args = ["--bg", "--name", name, "--strict-mcp-config"]
+    args = ["--bg", "--name", " ".join(name.translate(_CMD).split()) or "A todo", "--strict-mcp-config"]
     if mode == "change":
         args += ["--tools", CHANGE, "--permission-mode", "acceptEdits", "--worktree", worktree]
+        args += ["--settings", settings] if settings else []
     else:
         args += ["--tools", LOOK, "--permission-mode", "dontAsk"]
     return [*args, *(["--model", model] if model else [])]
@@ -148,8 +159,24 @@ def started(code: int, said: str, folder: str) -> str:
     raise RunProblem(f"Claude Code did not take it: {last[0][:300]}")
 
 
+def from_last_commit() -> str:
+    """A settings file for one run: its copy begins at the user's own last
+    commit. Claude Code's default is what the remote has, which is older work
+    on a branch, or before a push. A file, as quotes do not survive a
+    `claude.cmd`."""
+    file = DATA_DIR / "claude-copy.json"
+    if str(file).translate(_CMD) != str(file):
+        return ""
+    try:
+        file.write_text(json.dumps({"worktree": {"baseRef": "head"}}), encoding="utf-8")
+    except OSError:
+        return ""
+    return str(file)
+
+
 def start(folder: str, text: str, *, name: str, mode: str, model: str = "", worktree: str = "") -> str:
-    return started(*ask(start_args(name, mode, model, worktree), folder, text[:MAX_WORDS]), folder)
+    args = start_args(name, mode, model, worktree, from_last_commit() if mode == "change" else "")
+    return started(*ask(args, folder, text[:MAX_WORDS]), folder)
 
 
 def go_on(folder: str, job: str, session_id: str, text: str) -> str:
@@ -249,7 +276,6 @@ def wants(log: Path) -> str:
 # ── its worktree ────────────────────────────────────────────────────────────
 
 def _git(folder: str | Path, *args: str) -> tuple[int, str]:
-    import shutil
     git = shutil.which("git")
     if not git:
         return 1, ""
@@ -311,18 +337,58 @@ def changed(tree: str | Path, base: str) -> list[dict[str, Any]]:
     return out + [{"path": p, "added": 0, "removed": 0, "new": True} for p in listed.splitlines() if p]
 
 
+_LINK = 0x20000000                 # in a reparse tag: this stands for another place
+
+
+def _is_link(info: os.stat_result) -> bool:
+    return bool(getattr(info, "st_reparse_tag", 0) & _LINK)
+
+
+def _cut_links(top: str) -> None:
+    """Take the links to folders out of a copy, each by itself. `git worktree
+    remove` goes *through* a junction and empties what it points at - a
+    `node_modules` linked to the user's own, say."""
+    look = [top]
+    while look:
+        with os.scandir(look.pop()) as entries:
+            for entry in list(entries):
+                info = entry.stat(follow_symlinks=False)
+                if _is_link(info):
+                    if info.st_file_attributes & stat.FILE_ATTRIBUTE_DIRECTORY:
+                        os.rmdir(entry.path)
+                elif entry.is_dir(follow_symlinks=False):
+                    look.append(entry.path)
+
+
+def _writable(act: Any, path: str, _exc: Any) -> None:
+    os.chmod(path, 0o700)
+    act(path)
+
+
 def drop_worktree(folder: str, tree: str) -> None:
     """Delete a run's copy, changes and all: only on the user's own word, and
-    only one Sijil asked for, by its name and its place."""
+    only one Sijil asked for, by its name and its place. Git may have emptied
+    it before and not been able to take the folder itself, with a terminal
+    still in it; then what is left goes here."""
     path = Path(tree)
     if not _WORKTREE.fullmatch(path.name) or os.path.normcase(path.parent) != os.path.normcase(
             Path(folder) / ".claude" / "worktrees"):
         raise RunProblem("That folder is not a copy Sijil asked for.")
     if path.is_dir():
-        _git(folder, "worktree", "unlock", str(path))
-        if _git(folder, "worktree", "remove", "--force", str(path))[0] != 0 and path.is_dir():
-            raise RunProblem("The copy could not be deleted: a program may have one of its files open. "
-                             f"It is in {path}.")
+        # Spelled so that a path may be longer than 260 characters.
+        whole = f"\\\\?\\{os.path.abspath(path)}" if os.name == "nt" else str(path)
+        try:
+            if _is_link(os.lstat(path)):
+                raise RunProblem(f"{path} is a link to another folder, so Sijil does not delete it.")
+            _cut_links(whole)
+            _git(folder, "worktree", "unlock", str(path))
+            _git(folder, "worktree", "remove", "--force", str(path))
+            if path.is_dir():
+                shutil.rmtree(whole, onerror=_writable)
+        except OSError as exc:
+            raise RunProblem("The copy could not be deleted: a program may have it open, a terminal for one. Close it "
+                             f"and try again. It is in {path}.") from exc
+    _git(folder, "worktree", "prune")
     _git(folder, "branch", "-D", f"worktree-{path.name}")
 
 
