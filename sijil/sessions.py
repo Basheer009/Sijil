@@ -417,7 +417,8 @@ class LogReader:
         home = self.path.parent.name.lower()
         for cwd in (self.cwd, self.moved_to, self.at_home):
             # A worktree inside a hidden folder is not where to file it.
-            if cwd and _folder_key(cwd) == home and (cwd == self.cwd or not is_internal(cwd)):
+            if cwd and _folder_key(cwd) == home and (
+                    cwd == self.cwd or not is_internal(cwd) and home_of(cwd) == cwd):
                 return cwd
         return self.cwd
 
@@ -726,6 +727,24 @@ def is_scratch(cwd: str) -> bool:
     return "scratch-workspaces" in cwd.replace("\\", "/").lower().split("/")
 
 
+# A git worktree Claude Code made for a session (`claude --worktree`, a todo
+# given to Claude to change files): `<folder>\\.claude\\worktrees\\<name>`.
+_WORKTREE = re.compile(r"^(.+?)[\\/]\.claude[\\/]worktrees[\\/][^\\/]+", re.I)
+_WORKTREE_LOGS = re.compile(r"--claude-worktrees-.+$", re.I)
+
+
+def home_of(cwd: str) -> str:
+    """The folder a session belongs to: a worktree's is the one it is a copy
+    of (4.0). Everything else is its own."""
+    found = _WORKTREE.match(cwd or "")
+    return found.group(1) if found else cwd
+
+
+def home_logs(folder: str) -> str:
+    """The same of Claude's own name for a folder of logs."""
+    return _WORKTREE_LOGS.sub("", folder)
+
+
 def is_internal(cwd: str, folder: str = "") -> bool:
     """True for a workspace that belongs to tooling rather than to the user.
 
@@ -736,10 +755,12 @@ def is_internal(cwd: str, folder: str = "") -> bool:
     their state in a dot-directory, so any path segment starting with `.` is
     tooling. In the mangled folder name a dot became a second dash, which is
     the same signal for a file whose `cwd` could not be read.
+
+    A worktree in a project's `.claude` is the project at work, not a tool.
     """
     if cwd:
-        return any(part.startswith(".") and len(part) > 1 for part in Path(cwd).parts)
-    return "--" in re.sub(r"^[A-Za-z]--", "", folder)
+        return any(part.startswith(".") and len(part) > 1 for part in Path(home_of(cwd)).parts)
+    return "--" in re.sub(r"^[A-Za-z]--", "", home_logs(folder))
 
 
 def _walk(root: Path, skip: Callable[[str], bool] = lambda folder: False) -> list[tuple[Path, Path, float, int]]:
@@ -831,20 +852,21 @@ def survey(db: Any, rescan_all: bool = False) -> dict[str, Any]:
         # Before the file is opened, the only key available is the folder, so a
         # workspace is provisionally keyed by it and merged onto its real `cwd`
         # once one is read. In practice a folder maps to exactly one cwd.
-        guess = by_folder.get(folder.name, "")
+        logs = home_logs(folder.name)
+        guess = by_folder.get(logs, "")
         link = links.get(guess, {})
-        off = not int(link.get("linked", 0 if is_internal(guess, folder.name) else 1))
+        off = not int(link.get("linked", 0 if is_internal(guess, logs) else 1))
         fresh = not off and (rescan_all or _changed(logged, path, mtime, size, link))
         if off and not guess:
-            if folder.name not in peeked:
-                peeked[folder.name] = peek_cwd(path)
-            guess = peeked[folder.name]
+            if logs not in peeked:
+                peeked[logs] = home_of(peek_cwd(path))
+            guess = peeked[logs]
 
         if fresh:
             session = read_session(path)
             read_count += 1
-            cwd = session["cwd"] or guess or str(folder)
-            label = _label_for(session["cwd"], folder.name)
+            cwd = home_of(session["cwd"]) or guess or str(folder)
+            label = _label_for(home_of(session["cwd"]), logs)
             title = session["title"]
             prefix = f"claude:{session['session_id']}:"
             known = db.response_keys(prefix)
@@ -857,14 +879,14 @@ def survey(db: Any, rescan_all: bool = False) -> dict[str, Any]:
             seen = len(session["turns"])
         else:
             cwd = guess or str(folder)
-            label = link.get("label") or _label_for(guess, folder.name)
+            label = link.get("label") or _label_for(guess, logs)
             title, new, seen = "", 0, 0
 
         link = links.get(cwd) or (link if _folder_key(guess) == _folder_key(cwd) else {})
-        internal = is_internal(cwd, folder.name)
+        internal = is_internal(cwd, logs)
         bucket = buckets.setdefault(cwd, {
             "cwd": cwd,
-            "folder": folder.name,
+            "folder": logs,
             "label": link.get("label") or label,
             "project_id": link.get("project_id"),
             "internal": internal,
@@ -1027,6 +1049,7 @@ def _sync(
         folder with no link yet is off too: claude-mem's observer keeps
         thousands of logs, and every launch read them all only to drop them
         (3.5 s)."""
+        folder = home_logs(folder)
         if wanted_folders is not None:
             return folder not in wanted_folders and folder.lower() not in wanted_folders
         guess = by_folder.get(folder, "")
@@ -1034,10 +1057,11 @@ def _sync(
 
     files = _one_each(_walk(root, off), {sid: r["path"] for sid, r in before.items()})
     for done, (folder, path, mtime, size) in enumerate(files):
-        guess = by_folder.get(folder.name, "")
+        logs = home_logs(folder.name)
+        guess = by_folder.get(logs, "")
         link = links.get(guess, {})
         report_to(phase="read", done=done, total=len(files),
-                  label=link.get("label") or _label_for("", folder.name))
+                  label=link.get("label") or _label_for("", logs))
         if not rescan_all and not _changed(logged, path, mtime, size, link):
             continue
 
@@ -1052,17 +1076,20 @@ def _sync(
             # In copies: the reader goes on with its own.
             session["turns"] = [{**turn, "steps": [{**found, "output": ""} for found in turn["steps"]]}
                                 for turn in session["turns"]]
+        # A worktree's session is its project's, and is kept under its folder:
+        # what it used is counted there, and a move takes it along.
+        session = {**session, "cwd": home_of(session["cwd"])}
         cwd = session["cwd"] or guess or str(folder)
         link = links.get(cwd) or (link if _folder_key(guess) == _folder_key(cwd) else {})
         if wanted is not None and cwd not in wanted:
             continue
         if wanted is None and not int(link.get(
-                "linked", 0 if is_internal(cwd, folder.name) else 1)):
+                "linked", 0 if is_internal(cwd, logs) else 1)):
             continue
 
         bucket = grouped.setdefault(cwd, {
-            "cwd": cwd, "folder": folder.name,
-            "label": link.get("label") or _label_for(session["cwd"], folder.name),
+            "cwd": cwd, "folder": logs,
+            "label": link.get("label") or _label_for(session["cwd"], logs),
             "project_id": link.get("project_id"), "sessions": [], "latest": 0.0,
         })
         bucket["sessions"].append(session)

@@ -1166,6 +1166,10 @@ def create_app(
             session = db.claude_session(resume) or {}
             if session.get("cwd") and Path(session["cwd"]).is_dir():
                 folder = session["cwd"]
+            # One of a worktree goes on there, while it stands.
+            tree = sessions.peek_cwd(Path(str(session.get("path") or "")))
+            if sessions.home_of(tree) != tree and Path(tree).is_dir():
+                folder = tree
         line = claudecli.launch_line(
             model=str(payload.get("model") or "").strip(), resume=resume,
             cont=bool(payload.get("continue")), args=args,
@@ -1596,7 +1600,7 @@ def create_app(
         colors = {p["id"]: p for p in db.projects(include_archived=True)}
         out = []
         for s in sessions.live_sessions():
-            link = links.get(sessions._folder_key(s["cwd"])) or {}
+            link = links.get(sessions._folder_key(sessions.home_of(s["cwd"]))) or {}
             pid = link.get("project_id") if link.get("linked") else None
             known = db.claude_session(s["session_id"]) or {}
             project = colors.get(pid) if pid else None
@@ -1604,7 +1608,7 @@ def create_app(
                         "project_name": (project or {}).get("name", ""),
                         "project_color": (project or {}).get("color", ""),
                         "title": known.get("title", ""), "turns": known.get("turns", 0),
-                        "model": known.get("model", ""), "label": Path(s["cwd"]).name or s["cwd"]})
+                        "model": known.get("model", ""), "label": Path(sessions.home_of(s["cwd"])).name or s["cwd"]})
         return out
 
     @app.get("/api/sessions/live")

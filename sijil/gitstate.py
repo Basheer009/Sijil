@@ -36,7 +36,10 @@ def _ask(folder: Path) -> Optional[int]:
     try:
         with children.plain():
             proc = subprocess.Popen(
-                [git, "-C", str(folder), "status", "--porcelain=v1", "--untracked-files=normal"],
+                # Not the copies Claude Code makes for its own sessions: the
+                # user changed nothing there.
+                [git, "-C", str(folder), "status", "--porcelain=v1", "--untracked-files=normal",
+                 "--", ".", ":(exclude).claude/worktrees"],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         try:
