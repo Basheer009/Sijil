@@ -162,3 +162,32 @@ def test_notices_say_the_todo():
     asks = notify.run(run, "asks", "Bash: npm test")
     assert asks.title == "Claude needs you - calc" and asks.text == "Fix it\nIt asks to run: Bash: npm test"
     assert notify.run(run, "failed").title == "A todo Claude could not finish - calc"
+
+
+def test_undo_brings_the_answer_back_and_a_changed_copy_is_never_lost(client, claude, given):
+    repo, project, todo = given
+    claude.says(text="Fixed.", edit="calc.py")
+    row = answered(client, todo, mode="change")
+    client.delete(f"/api/todos/{todo['id']}")
+    until(lambda: claude.calls("rm"))
+    tree = repo / ".claude" / "worktrees" / f"todo-{todo['id']}"
+    assert "changed by a run" in (tree / "calc.py").read_text(encoding="utf-8")
+    back = client.post("/api/todos", json={"text": row["text"], "project_id": project["id"], "run": row["run"]}).json()
+    run = back["run"]
+    assert back["id"] != todo["id"] and (run["state"], run["said"], run["job_id"]) == ("answered", "Fixed.", "")
+    assert run["worktree"] == str(tree) and [c["path"] for c in run["changes"]] == ["calc.py"]
+    # Nothing is left of its job, and its conversation can still be opened.
+    assert client.post(f"/api/todos/{back['id']}/run/go-on", json={"text": "x"}).status_code == 400
+    assert client.post(f"/api/todos/{back['id']}/run/drop").json()["run"] is None and not tree.exists()
+
+
+def test_what_a_run_committed_in_its_copy_counts_as_its_change(client, claude, given):
+    import subprocess
+    repo, _, todo = given
+    claude.says(text="Fixed.", edit="calc.py")
+    give(client, todo, mode="change")
+    tree = repo / ".claude" / "worktrees" / f"todo-{todo['id']}"
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "x"], cwd=tree, check=True)
+    KEEPERS[-1].look()
+    run = client.get("/api/todos", params={"scope": "all"}).json()["items"][0]["run"]
+    assert [(c["path"], c["new"]) for c in run["changes"]] == [("calc.py", False)]

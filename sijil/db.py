@@ -2536,6 +2536,17 @@ class Database:
                       [*(json.dumps(v) if k == "changes" else v for k, v in fields.items() if k in self._RUN_FIELDS),
                        run_id])
 
+    def restore_run(self, todo_id: int, was: dict[str, Any]) -> None:
+        """A deleted todo is back (Undo), and what Claude answered with it.
+        Its job went with the todo; the conversation is still there."""
+        run = self.add_run(todo_id, job_id="", at=float(was.get("asked_at") or 0), **{
+            k: str(was.get(k) or "") for k in ("session_id", "folder", "mode", "model", "sent", "worktree")})
+        state = str(was.get("state") or "")
+        self.update_run(run["id"], state=state if state in ("answered", "failed") else "stopped",
+                        said=str(was.get("said") or ""), base=str(was.get("base") or ""),
+                        changes=was["changes"] if isinstance(was.get("changes"), list) else [],
+                        context=int(was.get("context") or 0), ended_at=float(was.get("ended_at") or 0) or time.time())
+
     def run_sessions(self) -> dict[str, dict[str, Any]]:
         """Claude's sessions that are a todo's run: the todo of each."""
         return {r["session_id"]: {"id": r["todo_id"], "text": r["text"]} for r in self._all(

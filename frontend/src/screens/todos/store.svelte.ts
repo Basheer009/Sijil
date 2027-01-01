@@ -269,7 +269,10 @@ class Todos {
       this.items = this.items.filter(x => x.id !== t.id);
       this.selected.delete(t.id);
       app.refreshCounts();
-      app.say('Todo deleted.', 'rose', () => this.restore([t]), 'Undo');
+      // A copy Claude changed is the user's work too: it is never deleted
+      // without a word, so it is said where it stays.
+      const kept = t.run?.changes.length ? ` Claude's copy, with what it changed, stays in ${t.run.worktree}.` : '';
+      app.say(`Todo deleted.${kept}`, 'rose', () => this.restore([t]), 'Undo');
     } catch (error) { app.fail(error); }
   }
 
@@ -283,7 +286,7 @@ class Todos {
     try {
       for (const t of list) {
         const links = t.links.map(l => ({ kind: l.kind, id: l.id }));
-        const made = await POST<Todo>('/api/todos', { text: t.text, project_id: t.project_id || 0, links });
+        const made = await POST<Todo>('/api/todos', { text: t.text, project_id: t.project_id || 0, links, ...(t.run ? { run: t.run } : {}) });
         await PATCH(`/api/todos/${made.id}`, { sort_order: t.sort_order, ...(t.done ? { done: 1 } : {}) });
       }
       await this.load();

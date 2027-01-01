@@ -953,8 +953,11 @@ def create_app(
         text = str(payload.get("text") or "").strip()
         if not text:
             raise HTTPException(400, "A todo needs some words.")
-        return db.create_todo(text, _owner(payload.get("project_id")),
-                              links=payload.get("links") or [])
+        todo = db.create_todo(text, _owner(payload.get("project_id")), links=payload.get("links") or [])
+        if isinstance(payload.get("run"), dict):
+            db.restore_run(todo["id"], payload["run"])
+            todo = db.todo(todo["id"]) or todo
+        return todo
 
     @app.patch("/api/todos/{todo_id}")
     def patch_todo(todo_id: int, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
