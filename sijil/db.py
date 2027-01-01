@@ -201,6 +201,29 @@ CREATE TABLE IF NOT EXISTS todo_links (
 );
 CREATE INDEX IF NOT EXISTS idx_todo_links_target ON todo_links(kind, target_id);
 
+-- A todo given to Claude (4.0, `runs.py`): a background session of Claude
+-- Code's own, by its id there. The newest of a todo is the one on screen.
+CREATE TABLE IF NOT EXISTS todo_runs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    todo_id    INTEGER NOT NULL REFERENCES todos(id) ON DELETE CASCADE,
+    job_id     TEXT NOT NULL DEFAULT '',      -- what `claude agents` calls it
+    session_id TEXT NOT NULL DEFAULT '',
+    folder     TEXT NOT NULL DEFAULT '',      -- the project's, where it was started
+    mode       TEXT NOT NULL DEFAULT 'look',  -- look | change
+    model      TEXT NOT NULL DEFAULT '',      -- '' is the project's own
+    sent       TEXT NOT NULL DEFAULT '',      -- the last message it was given
+    worktree   TEXT NOT NULL DEFAULT '',      -- its copy of the project, and
+    base       TEXT NOT NULL DEFAULT '',      -- the commit that copy began on
+    state      TEXT NOT NULL DEFAULT 'working', -- working | asks | answered | failed | stopped | gone
+    waits      TEXT NOT NULL DEFAULT '',      -- what it asks leave for
+    said       TEXT NOT NULL DEFAULT '',      -- its answer
+    changes    TEXT NOT NULL DEFAULT '[]',    -- JSON: the files it changed
+    started_at REAL NOT NULL,
+    asked_at   REAL NOT NULL,                 -- when `sent` went
+    ended_at   REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_todo_runs_todo ON todo_runs(todo_id);
+
 -- Every request Sijil made of a model (Claude through `claude -p`, or a local
 -- one through Ollama): what was asked, the text sent, what came back. The
 -- user asked to see exactly what went through. The newest AI_LOG_KEEP stay.
@@ -2422,8 +2445,10 @@ class Database:
             ORDER BY t.done, t.sort_order, t.id DESC
         """, args)
         links = self._links_for([int(r["id"]) for r in rows])
+        runs = self.latest_runs()
         for row in rows:
             row["links"] = links.get(int(row["id"]), [])
+            row["run"] = runs.get(int(row["id"]))
         return rows
 
     def _links_for(self, todo_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
@@ -2464,7 +2489,53 @@ class Database:
         row = self._one("SELECT * FROM todos WHERE id = ?", (todo_id,))
         if row:
             row["links"] = self._links_for([todo_id]).get(todo_id, [])
+            row["run"] = self.latest_runs(todo_id).get(todo_id)
         return row
+
+    # ── todos given to Claude (4.0) ─────────────────────────────────────────
+    _RUN_FIELDS = ("job_id", "session_id", "worktree", "base", "sent", "state", "waits", "said",
+                   "changes", "asked_at", "ended_at")
+
+    @staticmethod
+    def _run_out(row: dict[str, Any]) -> dict[str, Any]:
+        try:
+            row["changes"] = json.loads(row["changes"] or "[]")
+        except ValueError:
+            row["changes"] = []
+        return row
+
+    def latest_runs(self, todo_id: int = 0) -> dict[int, dict[str, Any]]:
+        """The newest run of each todo that has one, by the todo's id - or of
+        one todo."""
+        where, args = ("WHERE todo_id = ?", (todo_id,)) if todo_id else ("", ())
+        return {int(r["todo_id"]): self._run_out(r) for r in self._all(
+            f"SELECT * FROM todo_runs WHERE id IN (SELECT MAX(id) FROM todo_runs {where} GROUP BY todo_id)", args)}
+
+    def open_runs(self) -> list[dict[str, Any]]:
+        """Those Claude still works on, or waits in, with their todo's words."""
+        return [self._run_out(r) for r in self._all(
+            "SELECT r.*, t.text, t.project_id, p.name AS project_name FROM todo_runs r"
+            " JOIN todos t ON t.id = r.todo_id LEFT JOIN projects p ON p.id = t.project_id"
+            " WHERE r.state IN ('working', 'asks') ORDER BY r.id")]
+
+    def add_run(self, todo_id: int, *, job_id: str, session_id: str, folder: str, mode: str, model: str,
+                sent: str, worktree: str = "") -> dict[str, Any]:
+        now = time.time()
+        cur = self._run(
+            "INSERT INTO todo_runs(todo_id, job_id, session_id, folder, mode, model, sent, worktree,"
+            " started_at, asked_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (todo_id, job_id, session_id, folder, mode, model, clean_text(sent), worktree, now, now))
+        return self._run_out(self._one("SELECT * FROM todo_runs WHERE id = ?", (cur.lastrowid,)) or {})
+
+    def update_run(self, run_id: int, **fields: Any) -> None:
+        sets = [f"{k} = ?" for k in fields if k in self._RUN_FIELDS]
+        if sets:
+            self._run(f"UPDATE todo_runs SET {', '.join(sets)} WHERE id = ?",
+                      [*(json.dumps(v) if k == "changes" else v for k, v in fields.items() if k in self._RUN_FIELDS),
+                       run_id])
+
+    def delete_run(self, run_id: int) -> None:
+        self._run("DELETE FROM todo_runs WHERE id = ?", (run_id,))
 
     def create_todo(self, text: str, project_id: Optional[int] = None,
                     links: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:

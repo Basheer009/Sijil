@@ -161,3 +161,48 @@ def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
+
+
+class StandIn:
+    """The made-up `claude` a test runs (`standin.py`), and what it was told."""
+
+    def __init__(self, here: Path) -> None:
+        self.here = here
+
+    def says(self, **what: object) -> None:
+        import json
+        (self.here / "says.json").write_text(json.dumps({"state": "done", **what}), encoding="utf-8")
+
+    def now(self, job: str, **what: object) -> None:
+        """A run changes by itself."""
+        import json
+        path = self.here / "runs.json"
+        runs = json.loads(path.read_text(encoding="utf-8"))
+        runs[job].update(what)
+        path.write_text(json.dumps(runs), encoding="utf-8")
+
+    def calls(self, first: str = "") -> list[dict]:
+        import json
+        path = self.here / "calls.jsonl"
+        rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+        return [r for r in rows if not first or r["args"][0] == first]
+
+
+@pytest.fixture
+def claude(sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch) -> StandIn:
+    import json
+
+    from sijil import claudecli
+    here = sandbox.root / "standin"
+    here.mkdir()
+    shutil.copy2(Path(__file__).with_name("standin.py"), here / "standin.py")
+    (here / "where.json").write_text(json.dumps({"claude": str(sandbox.claude)}), encoding="utf-8")
+    if sys.platform == "win32":
+        program = here / "claude.cmd"
+        program.write_text(f'@"{sys.executable}" "%~dp0standin.py" %*\r\n', encoding="utf-8")
+    else:
+        program = here / "claude"
+        program.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{here}/standin.py" "$@"\n', encoding="utf-8")
+        program.chmod(0o755)
+    monkeypatch.setattr(claudecli, "find_claude", lambda: str(program))
+    return StandIn(here)
