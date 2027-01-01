@@ -56,6 +56,16 @@ def claim() -> bool:
     return not already
 
 
+def release() -> None:
+    """Let another Sijil have this notebook while this process lives on: the
+    old one waiting for the new one to start (`selfupdate.py`)."""
+    while _held:
+        with contextlib.suppress(Exception):
+            kernel32 = ctypes.WinDLL("kernel32")
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle(_held.pop())
+
+
 def publish(port: int) -> str:
     """Say where this Sijil answers. The token keeps whatever else might
     later bind the same port from being mistaken for it."""

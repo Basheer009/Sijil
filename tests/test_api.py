@@ -188,9 +188,13 @@ def test_update_check_is_asked_for_and_tells_only_of_a_newer_one(client, monkeyp
     from sijil import changelog, updates
     assert client.get("/api/settings").json()["update_check"] == "ask"
     assert client.get("/api/bootstrap").json()["update"] == {}
-    found = {"version": "999.0.0", "title": "Far ahead", "url": updates.PAGE}
+    found = {"version": "999.0.0", "title": "Far ahead", "url": updates.PAGE, "file": {}}
     monkeypatch.setattr(updates, "latest", lambda: found)
-    assert client.post("/api/update/check").json()["found"] == {**found, "winget": False}
+    told = client.post("/api/update/check").json()["found"]
+    assert (told["version"], told["title"], told["winget"]) == ("999.0.0", "Far ahead", False)
+    # From its source there is nothing to put in place of an exe: no button, and why.
+    assert "git pull" in told["cannot"]
+    assert client.post("/api/update/install").status_code == 409
     assert client.get("/api/bootstrap").json()["update"]["version"] == "999.0.0"
     monkeypatch.setattr(updates, "latest", lambda: {**found, "version": changelog.current()})
     assert client.post("/api/update/check").json()["found"] == {}

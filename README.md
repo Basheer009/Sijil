@@ -32,6 +32,11 @@ Windows 10 and 11.
    firewall, antivirus or VPN blocks that, Sijil says it could not start:
    allow `Sijil.exe` there and start it again.
 
+Sijil updates itself: when a newer version is out, *Tools › New version of Sijil*
+has an *Update now* button. It checks the download, copies your notebook, and
+opens again as the new version; if that one does not start, the old one comes
+back with your notebook as it was.
+
 The first launch finds the projects you have used Claude Code in and files
 their sessions. Claude Code does not need to be running, and Sijil only reads
 its files.
@@ -136,8 +141,8 @@ instead (portable). *Export* writes a project out as plain files.
 **What leaves your machine:** nothing, unless you switch AI on. Then the text
 you ask about goes to your own Claude Code, or to the Ollama you point it at.
 There is no telemetry. If you say yes when it asks, Sijil looks once a day on
-GitHub for the number of its newest version; GitHub sees your IP address, and
-nothing about you or your notebook.
+GitHub for the number of its newest version, and *Update now* downloads it from
+there; GitHub sees your IP address, and nothing about you or your notebook.
 
 **What Sijil writes outside its folder:** the session logs are only read.
 Claude Code's settings change when you change one in Settings, one value at a

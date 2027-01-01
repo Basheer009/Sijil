@@ -23,7 +23,7 @@ from urllib.parse import urlencode
 
 import uvicorn
 
-from . import children, desktops, instance, spelling
+from . import children, desktops, instance, selfupdate, spelling
 from .config import DATA_DIR, PORTABLE_DIR, WEB_DIR, WEBVIEW_DIR, ensure_dirs
 from .server import CURRENT_WINDOW, create_app
 from .tray import Tray
@@ -317,8 +317,11 @@ NO_SERVER = (
 
 def tell_failure(text: str, windowed: bool) -> None:
     """Say why Sijil stops. The windowed exe has no console, so a print
-    reaches nobody: a message box there."""
+    reaches nobody: a message box there. An older Sijil that waits for this
+    one to start hears it instead, and comes back."""
     print(f"Sijil: {text}", file=sys.stderr)
+    if selfupdate.crashed(text.split("\n")[0]):
+        return
     if windowed and sys.platform == "win32":
         with contextlib.suppress(Exception):
             ctypes.windll.user32.MessageBoxW(None, text, "Sijil", 0x10)  # MB_ICONERROR
@@ -539,11 +542,25 @@ class ServerThread(threading.Thread):
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    try:
+        return _main(argv)
+    except Exception as exc:
+        # The windowed exe answers an exception with a dialog, and stays: the
+        # older Sijil that waits for this one would wait for a click.
+        if selfupdate.crashed(f"{type(exc).__name__}: {exc}"):
+            os._exit(1)
+        raise
+
+
+def _main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="sijil", description="Sijil project notebook")
     parser.add_argument("--no-window", action="store_true",
                         help="run the server only and print its URL (open it in a browser)")
     parser.add_argument("--port", type=int, default=0, help="fixed port instead of an ephemeral one")
     parser.add_argument("--debug", action="store_true", help="open the webview devtools")
+    parser.add_argument("--self-check", metavar="FILE", default="",
+                        help="load everything, write the version to FILE and stop (an older Sijil asks, "
+                             "before it updates itself)")
     args = parser.parse_args(argv)
 
     # A `console=False` PyInstaller build starts with no stdout or stderr, so
@@ -555,6 +572,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     forget_bootloader_env()
     children.adopt()
+    if args.self_check:
+        return selfupdate.self_check(Path(args.self_check))
     ensure_dirs()
     _set_app_id()
 
@@ -569,6 +588,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         instance.tell("Sijil", "Sijil is already running, but it did not answer. "
                                "Close it from the tray or Task Manager, then open it again.")
         return 1
+
+    selfupdate.report_start()
 
     # Every open window by key: "main", or "p<id>" for a project in a window
     # of its own ("p0" is General). The dialogs below resolve it lazily - the
@@ -911,6 +932,17 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     tray = Tray(ICON_FILE, on_open=show_main, on_quit=quit_all)
 
+    # What to do once every window is closed: a newer Sijil waits beside this
+    # one (3.21). Empty nearly always.
+    update_plan: dict[str, Any] = {}
+
+    def update_to(plan: dict[str, Any]) -> None:
+        update_plan.update(plan)
+        # The new one's window may come to the front: the user just clicked here.
+        with contextlib.suppress(Exception):
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)          # ASFW_ANY
+        quit_all()
+
     def on_settings(settings: dict[str, Any]) -> None:
         on = bool(settings.get("keep_running"))
         shell["keep_running"] = on
@@ -983,7 +1015,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                      paint_title_bars=paint_title_bars, menu_pick=menu_pick,
                      wake=None if args.no_window else wake, on_settings=on_settings,
                      instance_token=lambda: token.get("value", ""), told=told,
-                     notify=None if args.no_window else notify)
+                     notify=None if args.no_window else notify,
+                     update_to=None if args.no_window else update_to)
     port = args.port or free_port()
     if not port:
         tell_failure(NO_SERVER, not args.no_window)
@@ -1001,6 +1034,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     base_url["url"] = url
     if first:
         token["value"] = instance.publish(port)
+
+    selfupdate.report("loading")
 
     if args.no_window:
         print(f"Sijil server running at {url}  (Ctrl+C to stop)")
@@ -1065,6 +1100,14 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     stop = threading.Event()
     threading.Thread(target=watch_places, args=(stop,), name="sijil-places", daemon=True).start()
+
+    def tidy_later() -> None:
+        # The Sijil before this one is still leaving when this one starts.
+        for wait in (30, 300):
+            if stop.wait(wait):
+                return
+            selfupdate.tidy()
+    threading.Thread(target=tidy_later, name="sijil-tidy", daemon=True).start()
     try:
         # private_mode=False: pywebview's default runs WebView2 InPrivate, and
         # Chromium marks every copy out of an InPrivate page as kept from
@@ -1078,7 +1121,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         tray.stop()
         instance.forget()
         with contextlib.suppress(Exception):
+            # A sync waiting for its turn never gets one now.
+            server.server.force_exit = bool(update_plan)
             server.shutdown()
+    if update_plan:
+        app.state.close_notebook()
+        # Not `return`: a request's thread may still wait for the notebook,
+        # and the process would wait for it.
+        os._exit(selfupdate.swap(update_plan))
     return 0
 
 

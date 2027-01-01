@@ -116,7 +116,8 @@ export interface Bootstrap {
   todos: { open: number; global_open: number };
   claude_mem: boolean;
   /** A newer Sijil, when a check found one (3.17). */
-  update?: { version?: string; title?: string; url?: string; winget?: boolean };
+  update?: { version?: string; title?: string; url?: string; winget?: boolean; cannot?: string };
+  update_failed?: { to?: string; why?: string; fresh?: boolean };
   migrated: Record<string, any>;
 }
 

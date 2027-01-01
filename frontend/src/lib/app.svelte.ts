@@ -55,7 +55,11 @@ class App {
   ranges = $state<{ key: string; label: string }[]>([]);
   stats = $state<Record<string, number>>({});
   /** A newer Sijil, when a check found one (3.17); `version` '' is none. */
-  update = $state<{ version: string; title?: string; url?: string; winget?: boolean }>({ version: '' });
+  update = $state<{ version: string; title?: string; url?: string; winget?: boolean; cannot?: string }>({ version: '' });
+  /** The last update, when it did not work and the old Sijil came back (3.21). */
+  updateFailed = $state<{ to?: string; why?: string; fresh?: boolean }>({});
+  /** An update under way: what it does now, and how far. */
+  updating = $state<{ stage: string; done?: number; total?: number; error?: string }>({ stage: '' });
   projects = $state<Project[]>([]);
   /** The rail's groups of projects (3.8), in their order. */
   groups = $state<ProjectGroup[]>([]);
@@ -179,6 +183,7 @@ class App {
       this.commandHideGroups = data.command_hide_groups || [];
       this.claudeMemAvailable = !!data.claude_mem;
       this.update = { version: '', ...data.update };
+      this.updateFailed = data.update_failed || {};
       this.ranges = data.ranges || [];
       this.tags = data.tags || [];
       this.todoCounts = data.todos || this.todoCounts;
@@ -213,6 +218,7 @@ class App {
       // Sijil opens where it was left (3.18) - Home too, which is no place.
       if (!this.focused && (URL_PARAMS.get('tab') === 'home' || (!URL_PARAMS.get('tab') && this.settings.last_tab === 'home'))) await this.act('openHome');
       else if (!this.focused && URL_PARAMS.get('tab') === 'dashboard') await this.act('openDashboard');
+      if (!this.focused && this.updateFailed.fresh) await this.act('openTool', 'updates');
       if (URL_PARAMS.get('open')) {
         await this.openFromParams({ open: URL_PARAMS.get('open') || '', q: URL_PARAMS.get('q') || '' });
       }
@@ -769,6 +775,22 @@ class App {
       this.update = { version: '', ...r.found };
       if (!quiet && !this.update.version) this.say(`Sijil ${this.version} is the newest there is.`, 'sage');
     } catch (error) { if (!quiet) this.fail(error); }
+  }
+
+  /** Put the newest Sijil in this one's place (3.21). The server fetches and
+   *  checks it, then closes every window - this page with them. */
+  async installUpdate() {
+    this.updating = { stage: 'ask' };
+    try {
+      await POST('/api/update/install', {});
+      while (this.updating.stage && this.updating.stage !== 'failed') {
+        await new Promise(r => setTimeout(r, 300));
+        this.updating = await GET('/api/update/progress');
+      }
+    } catch (error) {
+      // Closing, it stops answering: that is it working.
+      if (this.updating.stage !== 'closing') this.updating = { stage: 'failed', error: (error as Error).message };
+    }
   }
 
   private watchUpdates() {

@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, arabic, changelog, claudemem, clipboard, media, memory, scratchpad, sessions, textfile
-from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, tokens, updates
+from . import children, claudeapi, claudecli, commands, gitstate, mcpapi, selfupdate, tokens, updates
 from . import notify as notices
 from .config import COLORS, COMMAND_HIDE_GROUPS, DIST_DIR, EXPORT_DIR, RANGES, ensure_dirs, range_cutoff
 from .db import Database, clean_text, first_line, hide_entries, slugify, words_hidden
@@ -118,6 +118,7 @@ def create_app(
     instance_token: Optional[Callable[[], str]] = None,
     told: Optional[Callable[[dict[str, Any]], None]] = None,
     notify: Optional[Callable[[notices.Notice], None]] = None,
+    update_to: Optional[Callable[[dict[str, Any]], None]] = None,
 ) -> FastAPI:
     ensure_dirs()
     db = Database()
@@ -191,7 +192,52 @@ def create_app(
         found = settings["update_found"]
         if not updates.newer(str(found.get("version") or ""), changelog.current()):
             return {}
-        return {**found, "winget": updates.by_winget()}
+        winget = updates.by_winget()
+        return {"version": found["version"], "title": str(found.get("title") or ""),
+                "url": str(found.get("url") or updates.PAGE), "winget": winget,
+                # Why the button is not there, in words; '' when it is.
+                "cannot": "" if winget else selfupdate.cannot()}
+
+    # How far an update is (3.21): `{stage, done, total, error, version}`.
+    updating: dict[str, Any] = {"now": {"stage": ""}}
+
+    @app.get("/api/update/progress")
+    def update_progress() -> dict[str, Any]:
+        return updating["now"]
+
+    @app.post("/api/update/install")
+    def update_install() -> dict[str, Any]:
+        """*Update now*: fetch the newest Sijil, check it, close, and come back
+        as it (`selfupdate.py`). Answers at once; the page asks how far it is."""
+        if updating["now"]["stage"] not in ("", "failed"):
+            return updating["now"]
+        why = selfupdate.cannot() or ("" if update_to else "Only the Sijil window can update itself.")
+        if why:
+            raise HTTPException(409, why)
+
+        def say(stage: str, done: int = 0, total: int = 0, **more: Any) -> None:
+            updating["now"] = {"stage": stage, "done": done, "total": total, **more}
+
+        def work() -> None:
+            try:
+                # Asked again, never taken from the notebook: what is run next
+                # comes from this answer.
+                plan = selfupdate.prepare(updates.latest(), say)
+                say("closing")
+                # No sync from here on. Never given back: this process ends.
+                if not sessions.BUSY.acquire(timeout=180):
+                    raise updates.UpdateProblem("Sijil is still reading your sessions. Try again when it is done.")
+                time.sleep(1.5)                      # the page says what comes next
+                update_to(plan)  # type: ignore[misc]
+            except updates.UpdateProblem as exc:
+                say("failed", error=str(exc))
+            except Exception as exc:  # noqa: BLE001 - said, not lost in a thread
+                say("failed", error=f"The update did not work, and nothing was replaced. ({type(exc).__name__}: {exc})")
+        say("ask")
+        threading.Thread(target=work, name="sijil-update", daemon=True).start()
+        return updating["now"]
+
+    app.state.close_notebook = db.close
 
     @app.post("/api/update/check")
     def update_check() -> dict[str, Any]:
@@ -221,7 +267,7 @@ def create_app(
             # current version and hears about the next one.
             settings = db.set_settings({"last_seen_version": changelog.current()})
             news = []
-        return {
+        answer = {
             "version": changelog.current(),
             "releases": changelog.RELEASES,
             "news": [r["version"] for r in news],
@@ -237,14 +283,20 @@ def create_app(
             "command_hide_groups": COMMAND_HIDE_GROUPS,
             "ranges": RANGES,
             "todos": db.todo_counts(),
-            # A newer Sijil, when a check found one (3.17).
+            # A newer Sijil, when a check found one (3.17), and the last
+            # update when it did not work (3.21).
             "update": update_found(settings),
+            "update_failed": selfupdate.failed(),
             # Whether there is a claude-mem database: its tab needs one.
             "claude_mem": claudemem.available(),
             # Set once, on the launch that converted a v1 notebook, so the UI
             # can say what happened to the user's lists.
             "migrated": migrated,
         }
+        # A page is up, and its notebook was read: the older Sijil that
+        # started this one can go (3.21).
+        selfupdate.report("running")
+        return answer
 
     @app.get("/api/settings")
     def get_settings() -> dict[str, Any]:

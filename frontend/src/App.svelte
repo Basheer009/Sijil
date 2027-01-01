@@ -52,6 +52,17 @@
 <svelte:window onkeydown={onKey} onpaste={onPaste} oncontextmenu={e => rightClick.onContextMenu(e)}
                ondragover={onDragOver} ondrop={onDrop} onfocus={() => app.syncFromOtherWindows()} />
 
+{#if app.updating.stage === 'closing'}
+  <!-- The last thing this Sijil shows before the next one opens (3.21). -->
+  <div class="splash" role="alert">
+    <div class="splash-card">
+      <img src="/app/icon.png" alt="" class="splash-mark" draggable="false">
+      <div class="splash-name">Sijil {app.update.version}</div>
+      <div class="splash-status">Closing, to open again as the new version</div>
+      <div class="splash-detail">It takes a few seconds. Your notebook is copied first.</div>
+    </div>
+  </div>
+{/if}
 <div class="h-screen flex">
   <Rail />
 

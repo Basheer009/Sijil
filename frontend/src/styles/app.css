@@ -1307,6 +1307,10 @@ button.day-head:hover .day-head-label { color: rgb(var(--accent-hi)); }
 .splash-skip:hover { color: rgb(var(--text-1)); border-color: rgb(var(--accent) / .5); }
 @keyframes splashBreathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 
+/* An update's download (3.21), in the launch bar's own shape. */
+.update-bar { height: 5px; border-radius: 99px; background: rgb(var(--surface-3)); overflow: hidden; max-width: 340px; }
+.update-bar > span { display: block; height: 100%; border-radius: inherit; background: rgb(var(--accent)); transition: width .3s; }
+
 /* ── the Docs tree ──────────────────────────────────────────────────────── */
 .doc-row { padding-inline-start: calc(var(--depth, 0) * 14px); }
 .doc-dir { height: 28px; font-size: 12.5px; }

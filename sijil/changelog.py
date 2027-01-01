@@ -14,6 +14,26 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "3.21.0",
+        "date": "2027-01-01",
+        "title": "Sijil updates itself",
+        "sections": [
+            {"heading": "Update now", "items": [
+                "When a newer Sijil is out, Tools › New version of Sijil has one button: Update now. Sijil downloads it, "
+                "checks it against GitHub's own checksum and tries whether it starts on this computer. Then it copies your "
+                "notebook, closes, and opens again as the new version with the same windows.",
+                "If the new version does not start, the old one comes back by itself, with your notebook as it was "
+                "before, and says what happened.",
+                "Nothing is put in by itself: Sijil only looks for a newer version if you said yes to it, and only the "
+                "button replaces anything. Installed with winget, Sijil still leaves it to winget.",
+            ]},
+            {"heading": "Lighter while Claude works", "items": [
+                "The green dot of a working session pulses three times and then stays green. It pulsed without end, and "
+                "had the whole window drawn 60 times a second for as long as Claude worked: a quarter of a processor core.",
+            ]},
+        ],
+    },
+    {
         "version": "3.20.1",
         "date": "2026-12-31",
         "title": "Far less reading from your disk, and the desktop app's sessions in their place",

@@ -1,3 +1,3 @@
 """Sijil - a desktop notebook for Claude Code: its sessions, and what you write beside them."""
 
-__version__ = "3.20.1"
+__version__ = "3.21.0"
