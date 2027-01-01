@@ -14,6 +14,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { head, more, remindLabel, todos, type Todo } from './store.svelte';
   import RunBox from './RunBox.svelte';
+  import { atWork } from './runs';
 
   let { t }: { t: Todo } = $props();
 
@@ -118,9 +119,11 @@
   <span class="item-num shrink-0 self-start mt-[3px]" title="todo:{t.id} - the number a Claude Code session calls it by">#{t.id}</span>
   <div class="todo-actions flex items-center gap-0.5 shrink-0">
     {#if !t.done}
+      {#if app.claudeCode && t.project_id && !atWork(t.run)}
+        <button class="icon-btn icon-btn-sm" onclick={() => app.openSheet('todo-give', { todo: t })} title={t.run ? 'Give to Claude again' : 'Give to Claude'}><Icon name="claude" size={14} /></button>
+      {/if}
       <button class="icon-btn icon-btn-sm" onclick={() => app.openSheet('todo-remind', { todo: t })} title="Remind me"><Icon name="alarm" size={14} /></button>
       <button class="icon-btn icon-btn-sm" onclick={() => todos.addDetailsNote(t)} title="Write details in a new linked note"><Icon name="note" size={14} /></button>
-      <button class="icon-btn icon-btn-sm" onclick={() => app.openSheet('todo-link-note', { todo: t })} title="Link an existing note"><Icon name="link" size={14} /></button>
       <button class="icon-btn icon-btn-sm" onclick={() => todos.startEdit(t)} title="Edit  (double-click)"><Icon name="edit" size={14} /></button>
       <button class="icon-btn icon-btn-sm" onclick={() => todos.move(t)} title={t.project_id ? 'Move to another project, or General' : 'Move to a project'}><Icon name="move" size={14} /></button>
     {/if}

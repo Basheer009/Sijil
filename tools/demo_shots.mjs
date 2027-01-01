@@ -15,7 +15,7 @@
 // the server's own pid), then drives a headless Chromium:
 //
 //   assets/screenshots/<screen>-<light|dark>.png   1440x900
-//     sessions, search, notes, home, tokens, tokens-project, claude-settings, cleanup
+//     sessions, search, todos, notes, home, tokens, tokens-project, claude-settings, cleanup
 //   assets/sijil.gif                               ~12 s, 1100 px wide (ffmpeg)
 //
 // Needs: uv, Node, the frontend built (`cd frontend && npm run build`), and
@@ -169,6 +169,13 @@ const SHOTS = {
     await page.keyboard.type('light', { delay: 40 });
     await page.waitForSelector('.ev-row');
     await page.waitForTimeout(1500);
+  },
+  async todos(page) {
+    const pid = (await ids(page)).tidepool;
+    await page.evaluate(p => window.__sijil.go(p, 'todos'), pid);
+    await page.waitForSelector('.run-said');
+    await page.mouse.move(120, 780);
+    await page.waitForTimeout(600);
   },
   async notes(page) {
     const pid = (await ids(page)).tidepool;

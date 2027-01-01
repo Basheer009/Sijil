@@ -75,8 +75,11 @@ Around them:
 - **Home** (`D`): what needs you across every project - a Claude session
   waiting on a question, the sessions running, where you left off in each
   project (its last question, open todos, files not committed, and *Resume*),
-  and your todos, with reminders. *Activity* beside it has the charts; each
-  project has its own numbers in its first tab.
+  and your todos, with reminders. If you want it, it opens with what you did the
+  day before. *Activity* beside it has the charts; each project has its own
+  numbers in its first tab.
+- **Give it to Claude**: a todo's *Give to Claude* starts a Claude Code session in
+  the background, and its answer comes back under the todo ([below](#give-a-todo-to-claude)).
 - **Token use** (*Tokens*, beside *Activity*): how many tokens Claude used, by
   day, model, project and session, and what the same work would cost on
   Anthropic's API; what every session loads before the first word - each
@@ -99,8 +102,27 @@ Around them:
 - **Claude can use it too.** Over MCP a session can search and read your
   notes, todos and past sessions, and add its own ([below](#claude-using-sijil-mcp)).
 - **AI on request**, off until you switch it on: titles, todos from a
-  text, questions about an answer. Asked of your own Claude Code or of a
+  text, questions about an answer, a few sentences over your last day. Asked of your own Claude Code or of a
   local model through Ollama.
+
+## Give a todo to Claude
+
+![A todo with Claude's answer under it](assets/screenshots/todos-light.png)
+
+*Give to Claude* on a project's todo shows the words that will be sent, with the
+notes and answers it links to, and two choices:
+
+- **Look only**: Claude reads the project and answers. It has no tool that
+  could change a file.
+- **Change files in a copy**: in a git project, Claude works in a worktree of its
+  own. The todo lists what it changed there; your files stay as they are, and
+  Sijil never merges, commits or pushes. A command that needs your leave waits
+  for it, and the todo says so.
+
+It runs as a background session of your own Claude Code (`claude --bg`), on your
+subscription, and goes on while Sijil is closed. Then tick the todo, write one
+more message, open the same session in a terminal, keep the answer as a note, or
+throw it away.
 
 ## Screenshots
 
@@ -116,7 +138,7 @@ Around them:
 | **Claude Code's settings**, each in plain words | **Clean up** folders that are gone, one part at a time |
 
 In the dark theme: [Sessions](assets/screenshots/sessions-dark.png) ·
-[Search](assets/screenshots/search-dark.png) · [Notes](assets/screenshots/notes-dark.png) ·
+[Search](assets/screenshots/search-dark.png) · [Todos](assets/screenshots/todos-dark.png) · [Notes](assets/screenshots/notes-dark.png) ·
 [Home](assets/screenshots/home-dark.png) ·
 [Token use](assets/screenshots/tokens-dark.png) ·
 [One project](assets/screenshots/tokens-project-dark.png) ·
@@ -138,15 +160,18 @@ Everything is in **`%APPDATA%\Sijil`**:
 Put a `sijil.db` beside `Sijil.exe` and it keeps everything in that folder
 instead (portable). *Export* writes a project out as plain files.
 
-**What leaves your machine:** nothing, unless you switch AI on. Then the text
-you ask about goes to your own Claude Code, or to the Ollama you point it at.
+**What leaves your machine:** nothing, unless you switch AI on or give a todo to
+Claude. Then the text you ask about, or the words the sheet shows you, go to your
+own Claude Code, or to the Ollama you point it at; a given todo's session reads
+the project as any Claude Code session does.
 There is no telemetry. If you say yes when it asks, Sijil looks once a day on
 GitHub for the number of its newest version, and *Update now* downloads it from
 there; GitHub sees your IP address, and nothing about you or your notebook.
 
 **What Sijil writes outside its folder:** the session logs are only read.
 Claude Code's settings change when you change one in Settings, one value at a
-time with a copy of the file kept first. Clean up deletes what you tick, after
+time with a copy of the file kept first. A todo that may change files gets its
+copy of the project in `.claude\worktrees`, and *Throw away* removes it. Clean up deletes what you tick, after
 asking. Move or copy shows what it will do first, does it when you confirm, and
 keeps every file as it was beside the notebook.
 

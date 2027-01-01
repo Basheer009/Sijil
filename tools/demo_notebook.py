@@ -694,8 +694,27 @@ Get-NetTCPConnection -LocalPort 5173 | Select-Object OwningProcess
 ]
 
 # project, text, done-day (None = open), links: ("note", title) or ("response", prompt start)
+# The todo Claude answered (4.0), and what it said.
+ASKED = "Why is the first forecast of the day so slow?\nIt takes about four seconds; the second one is instant."
+ANSWERED = """The first run asks open-meteo **three times, one after the other**; every later run reads the cache.
+
+- `client.py` asks for the place, then the forecast, then the marine data, and waits for each.
+- `cached_get` keeps an answer 10 minutes, so the first run of a day never finds one.
+
+What I would change, smallest first:
+
+1. Keep a place's coordinates for good (`cache.py`): towns do not move. That is one request of the three.
+2. Ask for forecast and marine together (`client.py`), in two threads.
+
+Together about 1.3 seconds instead of 4. I read only; nothing was changed."""
+MORNING = (
+    "In lantern the light now stops at walls, and level 3 is back to a steady 60 fps after a drop to 40. Pantry's recipes "
+    "scale with a servings stepper: eggs round to whole numbers, weights stay exact. Quill passes the four failing "
+    "emphasis examples. Claude has answered why tidepool's first forecast is slow - begin there, then the 0.4.0 checklist.")
+
 TODOS = [
     ("tidepool", "Write a man page for tidepool", None, []),
+    ("tidepool", ASKED, None, [("note", "Release checklist")]),
     ("tidepool", "Cache forecast responses for 10 minutes", 0.5, [("response", "cache the API")]),
     ("tidepool", "Fix the UTC offset in --hourly", 0.6, [("response", "the times are off")]),
     ("tidepool", "Release 0.4.0 - go through the checklist", None, [("note", "Release checklist")]),
@@ -1273,7 +1292,7 @@ def build_claude(claude: Path, code: Path, sessions: list[dict]) -> None:
 # ── the notebook ────────────────────────────────────────────────────────────
 
 def build_notebook(target: Path, code: Path, written: list[dict], pictures: dict[str, bytes]) -> dict:
-    from sijil import __version__, media, sessions
+    from sijil import __version__, media, morning, sessions
     from sijil.config import ensure_dirs
     from sijil.db import Database
 
@@ -1353,6 +1372,14 @@ def build_notebook(target: Path, code: Path, written: list[dict], pictures: dict
         if done_day is not None:
             db.update_todo(int(todo["id"]), done=True)
             db.execute("UPDATE todos SET done_at = ? WHERE id = ?", (min(at(done_day, 12), NOW - 1200), todo["id"]))
+
+    # One of them given to Claude, and answered.
+    asked = next(t for t in db.todos(pid["tidepool"]) if t["text"] == ASKED)
+    run = db.add_run(int(asked["id"]), job_id="a1b2c3d4", session_id="", folder=str(code / "tidepool"), mode="look",
+                     model="", sent=ASKED, at=NOW - 2400, worktree="")
+    db.update_run(int(run["id"]), state="answered", said=ANSWERED, context=38_000, ended_at=NOW - 2280)
+    db.set_settings({"morning_summary": "on", "morning_said": {
+        "today": morning.begins(NOW).date().isoformat(), "by": "Claude · haiku", "said": MORNING}})
 
     # Saved commands.
     for project, group, title, body, shell in COMMANDS:

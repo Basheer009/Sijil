@@ -14,6 +14,33 @@ from . import __version__
 
 RELEASES: list[dict[str, Any]] = [
     {
+        "version": "4.0.0",
+        "date": "2027-01-01",
+        "title": "Give a todo to Claude",
+        "sections": [
+            {"heading": "Give to Claude", "items": [
+                "A project's todo has a new button, and a line in its right-click menu: Give to Claude. Claude works on it in "
+                "the background, in the project's folder, and its answer comes back under the todo. You see the words before "
+                "they are sent, with the linked notes and answers, and can change them.",
+                "Look only: Claude reads the project and changes nothing. Or Change files in a copy: in a git project it "
+                "works in a copy of its own (a worktree), and the todo lists the files it changed. Your files stay as they "
+                "are; Sijil never merges, commits or pushes.",
+                "When it asks leave for a command, the todo says for which one; Answer in Claude opens the session where you "
+                "say yes or no. Then tick the todo, write one more message, open the session in a terminal, keep the answer "
+                "as a note, or throw it away.",
+                "It goes on working while Sijil is closed, up to three at once, on your own Claude Code and your subscription.",
+            ]},
+            {"heading": "The day before, on Home", "items": [
+                "Switched on here or in Settings › Thinking with you, Home opens with what you worked on the last day there "
+                "was any. With Ask AI on, a few sentences over it, written once a day when you first open Home.",
+            ]},
+            {"heading": "Also", "items": [
+                "A session in a worktree Claude Code made is filed, counted and shown under its project.",
+                "Link an existing note to a todo from its right-click menu; its place on the row went to Give to Claude.",
+            ]},
+        ],
+    },
+    {
         "version": "3.21.0",
         "date": "2027-01-01",
         "title": "Sijil updates itself",
