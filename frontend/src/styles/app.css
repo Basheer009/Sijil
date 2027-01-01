@@ -1627,7 +1627,11 @@ button.home-row:hover, .home-pick:hover { background: rgb(var(--surface-2) / .7)
 }
 .dash-live-place .dot { width: 7px; height: 7px; }
 .live-dot { width: 8px; height: 8px; border-radius: 99px; flex: none; background: rgb(var(--text-4) / .6); }
-.live-dot.is-busy { background: rgb(var(--c-sage)); box-shadow: 0 0 0 3px rgb(var(--c-sage) / .18); animation: live-pulse 1.6s ease-in-out infinite; }
+/* It pulses three times when a session starts to work, then stays green with its
+   ring. Endless, it had the whole window painted 60 times a second for as long as
+   Claude worked: a quarter of a core for one dot (3.21). Only what leaves the
+   page when its work is done may move without end (tests/test_styles.py). */
+.live-dot.is-busy { background: rgb(var(--c-sage)); box-shadow: 0 0 0 3px rgb(var(--c-sage) / .18); animation: live-pulse 1.6s ease-in-out 3; }
 @keyframes live-pulse { 50% { box-shadow: 0 0 0 5px rgb(var(--c-sage) / .05); } }
 @media (prefers-reduced-motion: reduce) { .live-dot.is-busy { animation: none; } }
 /* A project with a Claude session open now (3.14): its name in full strength
