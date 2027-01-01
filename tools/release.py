@@ -3,6 +3,7 @@ for the newest one the download - a zip of dist\\Sijil.exe and SijilMCP.exe.
 
     uv run python tools\\release.py 3.11.1 notes.md           # notes only
     uv run python tools\\release.py 3.11.1 notes.md --zip     # and dist\\Sijil-3.11.1-windows.zip
+    uv run python tools\\release.py 3.11.1 notes.md --zip --next    # of the exes in dist\\next, while yours runs
 
 Then: git tag -a v3.11.1 -m "Sijil 3.11.1" && git push origin v3.11.1
       gh release create v3.11.1 dist\\Sijil-3.11.1-windows.zip --verify-tag
@@ -70,12 +71,12 @@ def notes(r: dict, download: bool) -> str:
     return "\n".join(out)
 
 
-def make_zip(version: str) -> Path:
+def make_zip(version: str, built: str = "") -> Path:
     dist = ROOT / "dist"
     target = dist / f"Sijil-{version}-windows.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for name in ("Sijil.exe", "SijilMCP.exe"):
-            z.write(dist / name, f"Sijil/{name}")
+            z.write(dist / built / name, f"Sijil/{name}")
         z.writestr("Sijil/README.txt", READ_ME.format(version=version).replace("\n", "\r\n"))
         # The exes bundle other people's libraries: their licences ride along.
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
@@ -93,7 +94,7 @@ def main() -> None:
     Path(out).write_text(notes(r, download=want_zip), encoding="utf-8")
     print(title(r))
     if want_zip:
-        print(make_zip(version))
+        print(make_zip(version, "next" if "--next" in sys.argv else ""))
 
 
 if __name__ == "__main__":
