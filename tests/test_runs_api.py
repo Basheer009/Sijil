@@ -67,6 +67,18 @@ def test_a_todo_is_given_and_answered(client, claude, given):
     assert len(heard) == 2 and len(shown) == 2
 
 
+def test_what_a_todo_links_to_is_in_the_words(client, claude, given):
+    _, project, _ = given
+    note = client.post("/api/notes", json={"project_id": project["id"], "title": "Rules", "body": "Round up."}).json()
+    turn = client.get("/api/responses", params={"project_id": project["id"]}).json()["items"][0]
+    todo = client.post("/api/todos", json={"text": "Fix it", "project_id": project["id"], "links": [
+        {"kind": "note", "id": note["id"]}, {"kind": "response", "id": turn["id"]}]}).json()
+    plan = client.get(f"/api/todos/{todo['id']}/give").json()
+    for text in plan["words"].values():
+        for part in ("Fix it", "Rules:\n\nRound up.", "Asked: one", words("one").strip()):
+            assert part in text
+
+
 def _log(repo, run):
     from sijil import sessions
     return sessions.projects_dir() / mangle(repo) / f"{run['session_id']}.jsonl"

@@ -157,8 +157,8 @@ def register(app: FastAPI, db: Any, keeper: Keeper, folder_of: Callable[[Optiona
         folder = folder_of(todo["project_id"])
         cannot = ("" if folder else "This todo is in no project, so there is no folder for Claude to work in."
                   if not todo["project_id"] else "This project has no folder on this computer for Claude to work in.")
-        notes = [n for link in todo["links"] if link["kind"] == "note" and (n := db.note(link["target_id"]))]
-        turns = [r for link in todo["links"] if link["kind"] == "response" and (r := db.response(link["target_id"]))]
+        notes = [n for link in todo["links"] if link["kind"] == "note" and (n := db.note(link["id"]))]
+        turns = [r for link in todo["links"] if link["kind"] == "response" and (r := db.response(link["id"]))]
         return {"folder": folder, "cannot": cannot,
                 "cannot_change": "" if cannot else runs.can_change(folder),
                 "uncommitted": gitstate.uncommitted(folder) or 0 if folder else 0,
